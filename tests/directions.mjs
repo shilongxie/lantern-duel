@@ -81,3 +81,19 @@ test('a sweep only hits near the floor and the crouching punch ducks a high kick
   for(let n=0;n<45;n++)step(duck);
   assert.equal(duck.fighters[0].hp,100);
 });
+
+test('interrupting a scripted ascent cannot throw the character offscreen',()=>{
+  for(const input of [{heavy:true},{right:true,up:true,both:true},{up:true,heavy:true}]){
+    const d=new Duel({practice:true});
+    const [a,b]=d.fighters;
+    step(d,input);
+    for(let n=0;n<20&&a.vy>=-800;n++)step(d);
+    assert.ok(a.vy<-800);
+    d.contact(b,a,'light',5,1,80,.32,a.y-100,-1);
+    for(let n=0;n<90;n++){
+      step(d);
+      assert.ok(a.y>=300&&a.y<=530,'overshot vertical bounds');
+    }
+    assert.equal(a.y,530);
+  }
+});

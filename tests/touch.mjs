@@ -10,7 +10,7 @@ const browser=await chromium.launch();
 try{
  const p=await browser.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true});
  const errs=[];p.on('pageerror',e=>errs.push(e.message));
- await p.goto(process.argv[2]||'http://127.0.0.1:8789/?v=3.2&practice=moves',{waitUntil:'load'});
+ await p.goto(process.argv[2]||'http://127.0.0.1:8789/?v=3.2.1&practice=moves',{waitUntil:'load'});
  await p.waitForSelector('#openMoves',{state:'visible'});
  const client=await p.context().newCDPSession(p);
  const fire=(type,...touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
@@ -20,7 +20,7 @@ try{
  const stick=await locate('#stick',1);
  const keys=await Promise.all(['light','heavy','both'].map((k,i)=>locate('[data-key="'+k+'"]',i+2)));
  await p.evaluate(async()=>{
-   const {Duel}=await import('./engine.js?v=3.2');
+   const {Duel}=await import('./engine.js?v=3.2.1');
    const old=Duel.prototype.begin;
    window.started=[];
    Duel.prototype.begin=function(f,command){if(!f.i&&command!=='jump')window.started.push(command);return old.call(this,f,command)};

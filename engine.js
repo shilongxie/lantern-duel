@@ -48,6 +48,12 @@ function fighter(id, i, hp, energy) {
 }
 
 function pose(f, action, duration = 1) {
+  // A scripted arc can rise much faster than a normal jump. On interruption,
+  // release it with bounded momentum before applying knockback or gravity.
+  if (f.vault || f.part) {
+    f.vy = clamp(f.vy,-310,720);
+    f.vx = clamp(f.vx,-490,490);
+  }
   f.action = action;
   f.age = f.p = 0;
   f.duration = duration;

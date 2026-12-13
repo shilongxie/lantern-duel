@@ -1,5 +1,5 @@
 import {directionRows,titles} from './forms.js?v=3.2';
-import {Duel} from './engine.js?v=3.2';
+import {Duel} from './engine.js?v=3.2.1';
 import {AudioDirector} from './sound.js';
 import {layout,Controls} from './controls.js?v=3.2';
 import {Painter} from './paint.js?v=3.2';

@@ -1,6 +1,6 @@
 # 灯影决
 
-[打开游戏](https://shilongxie.github.io/lantern-duel/?v=3.2)　·　[直接练招](https://shilongxie.github.io/lantern-duel/?v=3.2&practice=moves)　·　[方向出招演示，16 秒](https://shilongxie.github.io/lantern-duel/preview/directions.mp4?v=3.2)　·　[新旧腿法对比，15 秒](https://shilongxie.github.io/lantern-duel/preview/duel.mp4?v=3.2)
+[打开游戏](https://shilongxie.github.io/lantern-duel/?v=3.2.1)　·　[直接练招](https://shilongxie.github.io/lantern-duel/?v=3.2.1&practice=moves)　·　[方向出招演示，16 秒](https://shilongxie.github.io/lantern-duel/preview/directions.mp4?v=3.2)　·　[新旧腿法对比，15 秒](https://shilongxie.github.io/lantern-duel/preview/duel.mp4?v=3.2)
 
 横屏武侠格斗游戏。支持手机触控、键盘和单人对战电脑。场景、角色设计、动作、特效和音乐均为本项目制作。
 
@@ -34,7 +34,7 @@
 | ↘ | 滑步双拳 | 扫腿接旋踢 | 地龙翻身 |
 | ↙ | 藏身拳 | 退步勾踢 | 回马连击 |
 
-[练招页](https://shilongxie.github.io/lantern-duel/?v=3.2&practice=moves)底部可直接换人、查出招表、切换半速。部分斜向招式会改变移动距离或起跳高度。直接推到斜角和先下再前是两种输入。上方向招式可以同按，也可以起跳后保持方向再出招。
+[练招页](https://shilongxie.github.io/lantern-duel/?v=3.2.1&practice=moves)底部可直接换人、查出招表、切换半速。部分斜向招式会改变移动距离或起跳高度。直接推到斜角和先下再前是两种输入。上方向招式可以同按，也可以起跳后保持方向再出招。
 
 ## 基础与连招
 
