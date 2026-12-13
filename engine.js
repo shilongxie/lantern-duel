@@ -1,6 +1,6 @@
 // Simulation in world pixels and seconds. No canvas, DOM or system clock dependencies.
-import {kick, opener, spinHits, chaseHits, boots, stepWeight, turnWeight, turnHeight, vaultHeight} from './kicks.js?v=3.2';
-import {forms, directionalMove, arc, ease} from './forms.js?v=3.2';
+import {kick, opener, spinHits, chaseHits, boots, stepWeight, turnWeight, turnHeight, vaultHeight} from './kicks.js?v=3.3';
+import {forms, directionalMove, arc, ease} from './forms.js?v=3.3';
 const FLOOR = 530, WALL = 78, WIDTH = 1280, G = 2210;
 const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
 const approach = (v, goal, d) => v + clamp(goal - v, -d, d);
@@ -97,6 +97,7 @@ export class Duel {
     if (this.practice) return {};
     const ai = this.ai, level = ai.level, rng = ai.random;
     const [a, b] = this.fighters;
+    if (ai.sequence?.length) return ai.sequence.shift();
     ai.wait -= dt;
     if (ai.wait > 0) {
       const { left, right, down } = ai.keys;
@@ -108,13 +109,24 @@ export class Duel {
       ai.wait = delay || (.355 - level * .068) * (.8 + rng() * .56);
       return ai.keys = keys;
     };
+    const roll=(code,button)=>{
+      // The opponent enters the same sequence of directions as a player.
+      const frames=[{}];
+      for(const d of code){
+        const dir=d==='2'?'down':d==='6'?forward:back;
+        frames.push({[dir]:true},{[dir]:true});
+      }
+      frames.at(-1)[button]=true;
+      ai.sequence=frames;
+      return act({},.48);
+    };
     if (b.action === 'hit' || b.action === 'parry') return act({}, .09);
     if (canPursue(b,a) && level > 1 && rng() < level * .15) return act({ heavy:true }, .32);
     if (!grounded(b) && !active(b)) {
       if (b.vy > 0 && d < 201) return act({ heavy: true, [forward]: true }, .21);
       return act({ [forward]: true }, .10);
     }
-    if (b.energy >= 100 && rng() < .18 * level) return act({ super: true });
+    if (b.energy >= 100 && rng() < .18 * level) return roll('2626','power');
     const threat = this.shots.find(s => s.i === 0 && Math.abs(s.x - b.x) < 526 && (b.x - s.x) * s.vx > 0);
     if (threat && rng() < .2 + .25 * level) {
       const step = Math.abs(threat.x - b.x);
@@ -126,20 +138,22 @@ export class Duel {
     if (b.action === 'light' && b.landed && b.combo < 3 && rng() < .24 + level * .2)
       return act({ light: true }, .16);
     if (active(b) && b.p < .76) return act({}, .074);
-    if (d < 202 && a.y < FLOOR - 60 && rng() < .2 * level) return act({ down: true, skill: true });
+    if (d < 202 && a.y < FLOOR - 60 && rng() < .2 * level) return roll('24','light');
     if (rng() < .407 - level * .119) return act({}, .25 + rng() * .275);
     if (grounded(b) && d < (b.id === 1 ? 195 : 298) && rng() < .04 + .031 * level)
-      return act({ [forward]: true, skill: true }, .36);
+      return roll('26','heavy');
     if (d > 205) {
       if (d < 316 && rng() < .07 * level) return act({ [forward]:true, heavy:true }, .55);
-      if (d > 350 && rng() < .12 + level * .055) return act({ skill: true });
+      if (d > 350 && rng() < .12 + level * .055) return roll('26','light');
       if (d < 539 && rng() < .055 * level) return act({ [forward]: true, up: true }, .32);
       return act({ [forward]: true }, Math.min(.43, (d - 135) / kits[b.id].walk));
     }
     const n = rng();
     if (n < .13) return act({ [back]: true }, .21);
-    if (n < .24 && grounded(b)) return act({ skill: true });
-    if (n < .49 || d > 169) return act({ heavy: true });
+    if (n < .24 && grounded(b)) return roll('26','light');
+    if (n < .34) return act({ quick:true });
+    if (n < .43) return act({ power:true });
+    if (n < .58 || d > 169) return act({ heavy: true });
     return act({ light: true });
   }
 
@@ -153,56 +167,59 @@ export class Duel {
     };
     const history = f.directions;
     while (history.length && now - history[0].t > .78) history.shift();
-    const record = d => history.push({ d, t: now });
-    if (down && !prev.down) {
-      record(2);
-      // A down input separates motions like forward-down-forward from a dash.
-      f.tapTime = -1;
-    }
-    if (axis && axis !== f.axis) {
-      record(axis === f.face ? 6 : 4);
-      if (axis === -f.face) f.blockUntil = now + .105;
-      if (!down && !k.up && axis === f.tapDir && now - f.tapTime < .225) {
-        f.dashDir = axis;
-        command('dash', .085);
-        f.tapTime = -1;
-      } else {
-        f.tapTime = down ? -1 : now;
-        f.tapDir = axis;
+    // Preserve ordered changes inside a display frame, including a fast roll
+    // during hit stop. A single diagonal is one sample, never a quarter circle.
+    let lastAxis=f.axis, lastDown=!!prev.down && !prev.up;
+    for(const state of k.motion?.length?k.motion:[k]){
+      const sample=f.sample=(f.sample||0)+1;
+      const record=d=>history.push({d,t:now,sample});
+      const horizontal=direction(state), low=!!state.down && !state.up;
+      if(low&&!lastDown){record(2);f.tapTime=-1;}
+      if(horizontal&&horizontal!==lastAxis){
+        record(horizontal===f.face?6:4);
+        if(horizontal===-f.face)f.blockUntil=now+.105;
+        if(!low&&!state.up&&horizontal===f.tapDir&&now-f.tapTime<.225){
+          f.dashDir=horizontal;
+          command('dash',.085);
+          f.tapTime=-1;
+        }else{
+          f.tapTime=low?-1:now;
+          f.tapDir=horizontal;
+        }
       }
+      if(lastDown&&!low&&horizontal&&horizontal===lastAxis&&history.at(-1)?.d===2)
+        record(horizontal===f.face?6:4);
+      lastAxis=horizontal;lastDown=low;
     }
-    if (prev.down && !down && axis && axis === f.axis && history.at(-1)?.d === 2)
-      record(axis === f.face ? 6 : 4);
-    const pattern = history.map(v => v.d).join('');
-    const motion = code => pattern.endsWith(code) && now - history.at(-code.length).t < (code.length === 4 ? .78 : .43);
-    // A diagonal samples both axes together. Only distinct down and horizontal
-    // inputs count as quarter circles, so a single tilt never steals a move.
-    const roll = code => motion(code) && history.at(-2).t < history.at(-1).t;
+    const pattern=history.map(v=>v.d).join('');
+    const roll=code=>{
+      if(!pattern.endsWith(code)||now-history.at(-code.length).t>(code.length===4?.78:.43))return false;
+      for(let i=1;i<code.length;i++)if(history.at(-i).sample===history.at(-i-1).sample)return false;
+      return true;
+    };
     const x=axis*f.face, y=k.up?-1:down?1:0;
-    const jumping = f.action==='jump' || f.action==='fall';
-    const steer = grounded(f)||f.vault||(k.up&&jumping);
-    const chord = (k.both&&!prev.both) || (k.light&&k.heavy&&(!prev.light||!prev.heavy));
-    let move = '';
-    if (k.super && !prev.super) move = 'super';
-    else if (k.skill && !prev.skill) move = !grounded(f) && !f.vault ? 'dive' :
-      k.down || k.up ? 'rise' : axis === f.face ? 'unique' : 'fire';
-    else if (chord) {
-      move = steer ? directionalMove(x,y,2) : 'meteor';
-      // Real two-button chords often arrive one or two display frames apart.
-      if (active(f) && f.age<=.075 && !f.landed && !f.count &&
-          (f.action!=='special'||f.part||f.move==='spin'||f.move==='rise')) {
-        pose(f, 'idle');
+    const jumping=f.action==='jump'||f.action==='fall';
+    const steer=grounded(f)||f.vault||(k.up&&jumping);
+    const button=['light','quick','power','heavy'].findIndex(key=>k[key]&&!prev[key]);
+    const punch=button===0||button===2;
+    let move='';
+    if(button!==-1){
+      const chord=k.light&&k.quick&&(!prev.light||!prev.quick);
+      const merge=chord && active(f) && f.age<=.075 && !f.landed && !f.count &&
+        (f.action!=='special'||f.part||f.move==='rise');
+      if(merge){
+        pose(f,grounded(f)?'idle':'jump');
         f.vx=0;
-      }
-    } else if (k.light && !prev.light) {
-      if (f.energy >= 100 && roll('2626')) move = 'super';
-      else if (roll('626') || roll('24')) move = 'rise';
-      else if (roll('26')) move = 'fire';
-      else move = steer ? directionalMove(x,y,0) : 'light';
-    } else if (k.heavy && !prev.heavy) {
-      if (launcher(f)) move = 'heavy';
-      else if (roll('26') && grounded(f)) move = 'unique';
-      else move = steer ? directionalMove(x,y,1) : 'heavy';
+        move=x||y?directionalMove(x,y,2):'pair';
+      }else if(!punch && launcher(f))move='heavy';
+      else if(jumping && down && button===2)move='dive';
+      else if(!steer)move=['light','airQuick','airPower','heavy'][button];
+      else if(punch&&roll('2626'))move='super';
+      else if(punch&&(roll('626')||roll('24')))move='rise';
+      else if(roll('26'))move=punch?'fire':'unique';
+      else if(!punch&&roll('24'))move='spin';
+      else if(chord)move=x||y?directionalMove(x,y,2):'pair';
+      else move=directionalMove(x,y,button);
     }
     if (move) {
       if (move === 'super' && f.energy < 100) this.emit('empty', f, 1, move);
@@ -220,7 +237,7 @@ export class Duel {
       }
       history.length = 0;
       f.tapTime = -1;
-    } else if (k.up && !prev.up && !k.skill) command('jump', .113);
+    } else if (k.up && !prev.up) command('jump', .113);
     f.axis = axis;
     f.keys = { ...k };
     f.queue = f.queue.filter(entry => entry.until >= now);
@@ -241,6 +258,8 @@ export class Duel {
       this.emit('dash', f, 1, move, f.x, f.y - 68);
       return;
     }
+    if(grounded(f)&&move==='airQuick')move='quick';
+    if(grounded(f)&&move==='airPower')move='power';
     const auto = move==='ascend';
     if(auto)move='rise';
     const air = !grounded(f);
@@ -287,6 +306,9 @@ export class Duel {
       f.invulnerable = f.duration * .44;
       this.freeze = Math.max(this.freeze, .05);
       this.emit('super', f, 3, move);
+    } else if (['quick','power','airQuick','airPower'].includes(move)) {
+      gain(f,1);
+      this.emit('swing',f,move==='power'||move==='airPower'?2:1,move);
     } else if (f.action === 'special') {
       if (move === 'rise') f.invulnerable = .138;
       if (move === 'dive') {
@@ -320,7 +342,7 @@ export class Duel {
       if(index)this.emit('swing',f,2);
     }
     const offset=-part.retreat*ease(t/.215)+f.travel*ease((t-(part.retreat?.18:.05))/(part.retreat?.26:.39));
-    f.vx=dt?f.face*(offset-f.offset)/dt:0;
+    if(f.move!=='airPower'&&f.move!=='airQuick')f.vx=dt?f.face*(offset-f.offset)/dt:0;
     f.offset=offset;
     f.beat=t;
     const flight=clamp((t-.17)/.62,0,1);
@@ -380,6 +402,8 @@ export class Duel {
       const cancel = f.landed && (
         (f.action === 'light' && f.p >= .50 && (f.combo < 3 || pending === 'super')) ||
         (f.action === 'heavy' && f.p >= .54 && ['rise','fire','super','unique','spin'].includes(pending)) ||
+        (f.move==='quick' && f.p>=.52 && ['power','heavy','spin','unique','rise','fire'].includes(pending)) ||
+        (f.move==='power' && f.p>=.56 && ['unique','rise','fire'].includes(pending)) ||
         (f.action === 'special' && f.p >= .58 && pending === 'super')
       );
       if (!cancel || !pending || (!floor && !['light','heavy'].includes(pending))) {
@@ -480,7 +504,15 @@ export class Duel {
 
   physics(f, dt) {
     f.x = clamp(f.x + dt * f.vx, WALL, WIDTH - WALL);
-    if(f.move==='rise'&&f.riseEntry&&!f.count){
+    if(f.move==='airQuick'||f.move==='airPower'){
+      f.vy+=G*dt;
+      f.y+=f.vy*dt;
+      if(f.y>=FLOOR){
+        f.y=FLOOR;f.vy=0;
+        pose(f,'land',.10);
+        this.emit('land', f, 1, 'land', f.x, FLOOR);
+      }
+    }else if(f.move==='rise'&&f.riseEntry&&!f.count){
       const t=ease(f.p/.38);
       f.y=FLOOR-(f.riseEntry+(64-f.riseEntry)*t);
       f.vy=0;

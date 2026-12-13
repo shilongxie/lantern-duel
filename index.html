@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#130f12">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>灯影决 · 三人接力格斗</title>
-<meta name="description" content="落霞渡，月照台，雪梅峰。绯翎、沧澜、惊雪三人接力出战，键盘或触屏都能玩。">
+<meta name="description" content="落霞渡，月照台，雪梅峰。绯翎、沧澜、惊雪三人接力出战，支持触屏、键盘和标准手柄。">
 <link rel="icon" href="assets/seal.svg">
-<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/brush.woff2?v=3.2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/brush.woff2?v=3.3">
 <link rel="preload" as="image" href="assets/heroes.webp">
-<link rel="stylesheet" href="game.css?v=3.2">
+<link rel="stylesheet" href="game.css?v=3.3">
 </head>
 <body>
 <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -40,20 +40,19 @@
    <div id="timer"><b>60</b><span></span></div>
   </div>
   <div id="message"></div>
-  <div id="hints"><span><kbd>W A S D</kbd> 移动 / 跳跃</span><span><kbd>J</kbd> 拳</span><span><kbd>K</kbd> 脚</span><span><kbd>L</kbd> 拳脚</span><span><kbd>U</kbd> 技</span><span><kbd>I</kbd> 绝</span><span><kbd>Esc</kbd> 暂停</span></div>
+  <div id="hints"><span><kbd>W A S D</kbd> 移动 / 跳跃</span><span><kbd>J</kbd> 轻拳</span><span><kbd>K</kbd> 轻脚</span><span><kbd>U</kbd> 重拳</span><span><kbd>I</kbd> 重脚</span><span><kbd>Esc</kbd> 暂停</span></div>
   <div id="controls">
    <div id="stick" aria-label="八方向摇杆"><div class="rim"><i></i><i></i><i></i><i></i><b></b></div></div>
    <div id="pad">
-    <button data-key="light" aria-label="轻拳">拳</button>
-    <button data-key="heavy" aria-label="重脚">脚</button>
-    <button data-key="skill" aria-label="技能">技</button>
-    <button data-key="both" aria-label="拳脚合击">拳脚</button>
-    <button data-key="super" aria-label="超必杀">绝</button>
+    <button data-key="light" aria-label="轻拳">轻拳</button>
+    <button data-key="quick" aria-label="轻脚">轻脚</button>
+    <button data-key="power" aria-label="重拳">重拳</button>
+    <button data-key="heavy" aria-label="重脚">重脚</button>
    </div>
   </div>
   <button id="pauseBtn" class="round" aria-label="暂停"><svg><use href="#pause"/></svg></button>
   <button id="reset" class="quiet" hidden>重置</button>
-  <div id="lesson" hidden><b>追星落</b>　拳 → 拳 → 拳 → 脚</div>
+  <div id="lesson" hidden><b>追星落</b>　轻拳×3 接重脚</div>
   <div id="kickLab" hidden>
    <button id="swap" class="quiet">换人</button>
    <button id="openMoves" class="quiet"><svg><use href="#book"/></svg>出招表</button>
@@ -75,7 +74,7 @@
  <div id="toast" role="status"></div>
  <div id="boot">灯影决<div></div></div>
 </main>
-<script type="module" src="main.js?v=3.2.1"></script>
+<script type="module" src="main.js?v=3.3"></script>
 <noscript>请在浏览器中启用 JavaScript。</noscript>
 </body>
 </html>

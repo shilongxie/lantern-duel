@@ -1,9 +1,39 @@
 const bindings = {
   ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
   ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',
-  KeyJ:'light',KeyK:'heavy',KeyL:'both',KeyU:'skill',KeyI:'super'
+  KeyJ:'light',KeyK:'quick',KeyU:'power',KeyI:'heavy'
 };
+const directions=['left','right','up','down'];
+// Standard gamepads label the four face buttons A, B, X, Y in index order.
+const attacks=['quick','heavy','light','power'];
 const limit = (v,a,b) => Math.max(a,Math.min(b,v));
+
+function readPad(){
+  let pads;
+  try{pads=globalThis.navigator?.getGamepads?.();}
+  catch{return {};} // A frame can deny gamepad access via Permissions Policy.
+  const pad=pads?.find(p=>p&&p.connected!==false&&(!p.mapping||p.mapping==='standard'));
+  if(!pad)return {};
+  const keys={};
+  const pressed=i=>{
+    const b=pad.buttons[i];
+    return typeof b==='number'?b>.5:b?.pressed||b?.value>.5;
+  };
+  for(let i=0;i<4;i++)if(pressed(i))keys[attacks[i]]=true;
+  // Give the digital pad priority, so stick drift cannot change a D-pad roll.
+  const x=Number(!!pressed(15))-Number(!!pressed(14));
+  const y=Number(!!pressed(13))-Number(!!pressed(12));
+  const [ax=0,ay=0]=pad.axes||[];
+  const size=Math.hypot(ax,ay),cut=size*.39;
+  if(x||y){
+    if(x)keys[x<0?'left':'right']=true;
+    if(y)keys[y<0?'up':'down']=true;
+  }else if(size>.35){
+    if(Math.abs(ax)>cut)keys[ax<0?'left':'right']=true;
+    if(Math.abs(ay)>cut)keys[ay<0?'up':'down']=true;
+  }
+  return keys;
+}
 
 export function layout(stage, canvas) {
   const w=innerWidth, h=innerHeight;
@@ -24,6 +54,8 @@ export class Controls {
   constructor(view, isLive) {
     this.held=new Map();
     this.pulses=new Set();
+    this.motion=[];
+    this.pad={};
     this.buttons=[...document.querySelectorAll('[data-key]')];
     const keyEvent=e=>{
       const key=bindings[e.code];
@@ -50,14 +82,18 @@ export class Controls {
       if(this.pointer!==e.pointerId)return;
       const {portrait,scale}=view();
       const r=stick.getBoundingClientRect();
-      const dx=(e.clientX-r.left-r.width*.5)/scale,dy=(e.clientY-r.top-r.height*.5)/scale;
-      const x=portrait?dy:dx,y=portrait?-dx:dy;
-      const size=Math.hypot(x,y),ratio=Math.min(1,66/(size||1));
+      const move=point=>{
+        const dx=(point.clientX-r.left-r.width*.5)/scale,dy=(point.clientY-r.top-r.height*.5)/scale;
+        const x=portrait?dy:dx,y=portrait?-dx:dy;
+        const size=Math.hypot(x,y),cut=Math.max(18,size*.39);
+        this.axis={left:x < -cut,right:x > cut,up:y < -Math.max(30,size*.53),down:y > cut};
+        this.record();
+        return {x,y,size};
+      };
+      for(const point of e.getCoalescedEvents?.()||[])move(point);
+      const {x,y,size}=move(e);
+      const ratio=Math.min(1,66/(size||1));
       knob.style.transform='translate('+x*ratio+'px,'+y*ratio+'px)';
-      const cut=Math.max(18,size*.39);
-      const next={left:x < -cut,right:x > cut,up:y < -Math.max(30,size*.53),down:y > cut};
-      for(const k in next)if(next[k]&&!this.axis[k])this.pulses.add(k);
-      this.axis=next;
     };
     this.releaseStick=()=>{ this.pointer=null;this.axis={};knob.style.transform=''; };
     this.releaseStick();
@@ -73,26 +109,68 @@ export class Controls {
   }
   showKeys(){
     const keys=new Set(this.held.values());
-    this.buttons.forEach(b=>b.classList.toggle('held',keys.has(b.dataset.key)));
+    this.buttons.forEach(b=>b.classList.toggle('held',keys.has(b.dataset.key)||!!this.pad?.[b.dataset.key]));
+  }
+  localDirections(){
+    const state={};
+    for(const dir of directions)if(this.axis[dir])state[dir]=true;
+    for(const key of this.held.values())if(directions.includes(key))state[key]=true;
+    return state;
+  }
+  record(){
+    const state=this.localDirections();
+    const motion=this.motion??=[];
+    if(!directions.some(dir=>state[dir]))return;
+    const last=motion.at(-1);
+    if(last&&directions.every(dir=>last[dir]===state[dir]))return;
+    // Bound history even if a browser coalesces many moves during a long frame.
+    if(motion.length===12)motion.shift();
+    motion.push(state);
   }
   press(code,k){
-    // A thumb can leave the stick in the same refresh as the attack tap.
-    // Preserve the directions held at press time until the next step.
-    if(['light','heavy','both','skill','super'].includes(k)){
-      const held=new Set(this.held.values());
-      for(const dir of ['left','right','down','up'])
-        if(this.axis[dir]||held.has(dir))this.pulses.add(dir);
+    if(!attacks.includes(k)&&!directions.includes(k))return;
+    this.held.set(code,k);
+    this.record();
+    if(attacks.includes(k)){
+      // Save both the ordered roll and its final direction at the instant
+      // of the attack. Releasing the stick before the next tick is harmless.
+      this.atAttack=this.motion.slice();
+      this.pulses.add(k);
+      this.showKeys();
     }
-    this.held.set(code,k);this.pulses.add(k);this.showKeys();
   }
-  drop(code){ if(this.held.delete(code))this.showKeys(); }
-  clear(){this.held.clear();this.pulses.clear();this.releaseStick();this.showKeys();}
+  drop(code){
+    const key=this.held.get(code);
+    if(!this.held.delete(code))return;
+    if(directions.includes(key))this.record();
+    else this.showKeys();
+  }
+  clear(){
+    this.held.clear();this.pulses.clear();this.releaseStick();
+    this.motion=[];this.atAttack=null;
+    this.padLock=new Set(attacks.filter(k=>this.pad?.[k]||this.padLock?.has(k)));
+    this.pad={};this.showKeys();
+  }
   sample(){
-    const keys={...this.axis};
-    for(const k of this.held.values())keys[k]=true;
+    // Poll every tick. Never put pad keys in held, so an unplug immediately
+    // clears them without releasing a keyboard key or another pointer.
+    const pad=readPad();
+    if(this.padLock)for(const key of this.padLock){
+      if(!pad[key])this.padLock.delete(key);
+      else delete pad[key];
+    }
+    const changed=attacks.some(k=>pad[k]!==this.pad?.[k]);
+    this.pad=pad;
+    if(changed)this.showKeys();
+    const motion=this.atAttack||this.motion||[];
+    const local=motion.at(-1)??(this.atAttack?{}:this.localDirections());
+    const keys=directions.some(k=>local[k])?{...local}:{...pad};
+    if(motion.length>1)keys.motion=motion;
+    for(const k of attacks)if(pad[k])keys[k]=true;
+    for(const k of this.held.values())if(attacks.includes(k))keys[k]=true;
     // Never drop a short tap that began and ended in the same simulation step.
     for(const k of this.pulses)keys[k]=true;
-    this.pulses.clear();
+    this.pulses.clear();this.motion=[];this.atAttack=null;
     return keys;
   }
 }

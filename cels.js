@@ -1,6 +1,6 @@
 // Every key is a complete painting. Timing follows the simulation, including
 // hit stop. Use shared hand-off cels at the boundaries between linked punches.
-import {kick,opener} from './kicks.js?v=3.2';
+import {kick,opener} from './kicks.js?v=3.3';
 export const MOTION_START=84;
 export const MOTION_COUNT=112;
 export const VAULT_START=MOTION_START+MOTION_COUNT;
@@ -90,6 +90,10 @@ function partFrame(f){
   const wide=t<.44?Math.floor(8*t/.44):t<.54?8:Math.min(15,9+Math.floor(7*(t-.54)/.46));
   const short=t<.44?Math.floor(4*t/.44):t<.56?4:Math.min(7,5+Math.floor(3*(t-.56)/.44));
   switch(pose){
+    case 'snap': return high([0,1,3,4,5,6,6,7,7,7,6,5,4,13,14,15][wide]);
+    case 'shin': return DIRECTION_START+[0,1,2,3,4,5,6,6,7,7,6,5,12,13,14,15][wide];
+    case 'airQuick': return [118,119,72,73,74,75,120,121][short];
+    case 'airPower': return frameIn(tracks.diving,at(.30));
     case 'sweep': return DIRECTION_START+wide;
     case 'low': return DIRECTION_START+16+short;
     case 'dart': return DIRECTION_START+24+short;

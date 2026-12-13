@@ -1,4 +1,4 @@
-import {kick, boots} from './kicks.js?v=3.2';
+import {kick, boots} from './kicks.js?v=3.3';
 // All effect lifetimes are in seconds. No gameplay state is changed here.
 const { PI, cos, sin, min, max, random, sqrt } = Math;
 const TAU = 2 * PI, sat = x => min(1, max(0, x));
@@ -278,7 +278,7 @@ function kickTrail(c, f, front) {
   if(f.part){
     const {pose,leg,time}=f.part;
     if(!leg)return;
-    if(pose==='sweep'){
+    if(pose==='sweep'||pose==='shin'){
       const t=(f.beat-.44)/.24;
       if(front||t<=-1||t>=1)return;
       const p=styles[f.id],a=-2.6+2.6*sat(t+1)+.82*max(0,t);
@@ -289,7 +289,7 @@ function kickTrail(c, f, front) {
       return;
     }
     const turning=pose==='turn';
-    f={...f,move:turning?'spin':'heavy',wasAir:pose==='flying',
+    f={...f,move:turning?'spin':'heavy',wasAir:pose==='flying'||pose==='airQuick',
        p:(turning?kick.turn:kick.high)+(f.beat-.44)*.88,duration:time};
   }
   const spin=f.move==='spin', pursuit=f.move==='chase';

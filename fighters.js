@@ -1,8 +1,8 @@
 import {atlases as base} from './frames.js?v=2.0';
-import {motionAtlases} from './motion-frames.js?v=3.2';
-import {vaultAtlases} from './vault-frames.js?v=3.2';
-import {directionAtlases} from './direction-frames.js?v=3.2';
-import {frameFor, MOTION_START, MOTION_COUNT, VAULT_START, VAULT_COUNTS, DIRECTION_START, DIRECTION_COUNT} from './cels.js?v=3.2';
+import {motionAtlases} from './motion-frames.js?v=3.3';
+import {vaultAtlases} from './vault-frames.js?v=3.3';
+import {directionAtlases} from './direction-frames.js?v=3.3';
+import {frameFor, MOTION_START, MOTION_COUNT, VAULT_START, VAULT_COUNTS, DIRECTION_START, DIRECTION_COUNT} from './cels.js?v=3.3';
 
 const atlases=base.concat(motionAtlases,vaultAtlases,directionAtlases);
 const expected=[...base.map(()=>MOTION_START),...motionAtlases.map(()=>MOTION_COUNT),

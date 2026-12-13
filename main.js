@@ -1,9 +1,9 @@
-import {directionRows,titles} from './forms.js?v=3.2';
-import {Duel} from './engine.js?v=3.2.1';
+import {directionRows,titles} from './forms.js?v=3.3';
+import {Duel} from './engine.js?v=3.3';
 import {AudioDirector} from './sound.js';
-import {layout,Controls} from './controls.js?v=3.2';
-import {Painter} from './paint.js?v=3.2';
-import {prepareFighters} from './fighters.js?v=3.2';
+import {layout,Controls} from './controls.js?v=3.3';
+import {Painter} from './paint.js?v=3.3';
+import {prepareFighters} from './fighters.js?v=3.3';
 
 const $=selector=>document.querySelector(selector);
 const stage=$('#stage'), canvas=$('#world');
@@ -191,7 +191,7 @@ function buildBars(){
       '<div class="hp"><div class="track"><i></i><b></b></div></div><div class="energy"><div class="track"><b></b></div></div><small>气满</small>';
     return {hp:el.querySelector('.hp b'),delay:el.querySelector('.hp i'),energy:el.querySelector('.energy b')};
   });
-  $('#timer span').textContent=inKickLab()?'练招 3.2':practice?'练习场':scenes[scene][0];
+  $('#timer span').textContent=inKickLab()?'练招 3.3':practice?'练习场':scenes[scene][0];
 }
 function updateBars(){
   const text=practice?'∞':String(Math.ceil(duel.time)).padStart(2,'0');
@@ -204,7 +204,6 @@ function updateBars(){
     if(m.qi!==f.energy){
       m.energy.style.transform='scaleX('+f.energy/100+')';m.qi=f.energy;
       sides[f.i].classList.toggle('full',full);
-      if(!f.i)$('[data-key=super]').classList.toggle('lit',full);
     }
   }
 }
@@ -238,18 +237,17 @@ function guide(){
   const returnToPause=popup==='paused';
   const id=duel?duel.fighters[0].id:order[0],h=heroes[id];
   const moves=[
-    ['移动 / 跳跃','摇杆或 W A S D'],['轻拳 / 重脚','拳 J　脚 K'],
-    ['三连拳','近身连按三次拳'],['冲刺','快速连推两次方向'],
-    [h.chase,'三连拳或对空命中后按脚'],[h.spin,'→ ＋ 脚 或 脚连按两次'],
-    [h.dive,'空中按技'],['技能 / 满气绝招','键盘 U / I'],
-    [h.heavy+' / 飞踢','单按脚 / 空中按脚'],['防御 / 招架','按后 / 命中瞬间按后'],
-    [h.fire,'↓ → 拳　或　技'],[h.rise,'↓ ← 拳　或　↓ 技'],
-    [h.unique+' · '+h.effect,'↓ → 脚 / → 技'],[h.super,'↓ → ↓ → 拳　或　绝']
+    [h.fire,'↓ → ＋ 拳'],[h.rise,'↓ ← ＋ 拳'],
+    [h.unique+' · '+h.effect,'↓ → ＋ 脚'],[h.spin,'↓ ← ＋ 脚'],
+    [h.super,'满气 ↓ → ↓ → ＋ 拳'],[h.dive,'空中 ↓ ＋ 重拳'],
+    ['三连拳','近身连按三次轻拳'],[h.chase,'挑空命中后接重脚'],
+    ['蓄气','按住 ↓ 和重脚'],['冲刺','快速连推两次方向'],
+    ['防御 / 招架','按后 / 命中瞬间按后'],['拳腿连击','轻拳和轻脚同时按']
   ];
   const basics=
     '<div class="moves">'+moves.map(([k,v])=>'<div><b>'+k+'</b><span>'+v+'</span></div>').join('')+'</div>'+
-    '<p class="note">面向左侧时左右相反。后＋脚高踢。第一脚命中再按脚接横扫。按住下＋脚蓄气。</p>'+
-    '<p class="note">三人轮流上场，胜者回复 12 点体力并保留气力。先击败对方三人即胜。</p>';
+    '<p class="note">面向右时，摇杆从下滑到右，再按拳。轻重都能出招，换边后左右相反。</p>'+
+    '<p class="note">手柄 X 轻拳　A 轻脚　Y 重拳　B 重脚。用十字键或左摇杆移动。</p>';
   const nameOf=label=>label==='腾空踢'?h.heavy:label==='升龙'?h.rise:label;
   // Use the same arrow at every angle. Some mobile fonts shrink diagonal arrows.
   function directionIcon(dir){
@@ -261,17 +259,17 @@ function guide(){
   }
   const directions=
     '<table class="directions"><caption>面向右侧出招，换边后左右相反</caption>'+
-    '<thead><tr><th scope="col">方向</th><th scope="col">拳 <kbd>J</kbd></th>'+
-    '<th scope="col">脚 <kbd>K</kbd></th><th scope="col">拳脚 <kbd>L</kbd></th></tr></thead><tbody>'+
+    '<thead><tr><th scope="col">方向</th><th scope="col">轻拳 <kbd>J</kbd></th>'+
+    '<th scope="col">轻脚 <kbd>K</kbd></th><th scope="col">重拳 <kbd>U</kbd></th><th scope="col">重脚 <kbd>I</kbd></th></tr></thead><tbody>'+
     directionRows.map(([dir,...labels])=>
       '<tr><th scope="row">'+directionIcon(dir)+'</th>'+
       labels.map(label=>'<td>'+nameOf(label)+'</td>').join('')+'</tr>'
     ).join('')+'</tbody></table>'+
-    '<p class="note">按「拳脚」或 L 合击，也可同时按拳和脚。按住 ↓ ＋ 脚蓄气。</p>';
+    '<p class="note">满气时 ↓ → ↓ → ＋ 拳出大招。按住 ↓ ＋ 重脚蓄气。</p>';
   function show(byDirection){
     const keepFocus=$('#switchGuide')?.matches(':focus-visible');
-    modal('guide',h.name+' · '+(byDirection?'方向出招表':'基础与连招'),byDirection?directions:basics,
-      [['switchGuide',byDirection?'基础与连招':'方向出招表',()=>show(!byDirection)],
+    modal('guide',h.name+' · '+(byDirection?'方向出招表':'搓招与连招'),byDirection?directions:basics,
+      [['switchGuide',byDirection?'搓招与连招':'方向出招表',()=>show(!byDirection)],
        ['dismiss','返回',returnToPause?pause:close,true]]);
     if(keepFocus)$('#switchGuide').focus();
   }
@@ -329,7 +327,7 @@ function simulate(dt){
   if(phase==='fight'&&!practice&&clock>.42&&$('#message').firstChild)message('');
   duel.step(dt,phase==='fight'?control.sample():{});
   for(const e of duel.events.splice(0)){
-    if(e.type==='empty'){notify('气力不足，按住 ↓ 和脚蓄气');continue;}
+    if(e.type==='empty'){notify('气力不足，按住 ↓ 和重脚蓄气');continue;}
     painter.emit(e,duel,heroes);
     if(practice&&e.i===0&&e.type==='skill'&&e.move==='chase')$('#lesson').hidden=true;
     audio.play(e.type==='stomp'?'land':e.type,e.power,(e.x-640)/950);

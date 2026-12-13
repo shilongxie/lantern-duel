@@ -29,15 +29,18 @@ test('each hero has a complete WebP atlas with isolated, in-bounds cels',()=>{
   }
 });
 
+const forward={right:true},down={down:true},back={left:true};
+const wave=[down,forward];
 test('strike poses coincide with the engine’s first impact, including hit stop',()=>{
   for(let player=0;player<3;player++){
     for(const [buttons,expect] of [[{light:true},87],[{left:true,heavy:true},player===2?107:108],
-       [{heavy:true},VAULT_START+(player===0?12:8)],[{skill:true},151],
-       [{down:true,skill:true},135],[{super:true},160],[{right:true,skill:true},[65,70,69][player]]]){
+       [{heavy:true},VAULT_START+(player===0?12:8)],[{...forward,motion:wave,light:true},151],
+       [{...back,motion:[down,back],power:true},135],
+       [{...forward,motion:[...wave,...wave],power:true},160],[{...forward,motion:wave,heavy:true},[65,70,69][player]]]){
       const duel=new Duel({player,cpu:2,energy:100});
       const [a,b]=duel.fighters;
       b.x=a.x+123;
-      const counter=player===1&&buttons.right;
+      const counter=player===1&&buttons.right&&buttons.heavy;
       duel.think=()=>counter?{heavy:true}:{};
       let impact=false;
       for(let frame=0;frame<95;frame++){
@@ -115,7 +118,7 @@ test('an air smash on a standing opponent plays the recoil and fall before the g
   b.x=a.x+180;
   const shown=[];
   for(let n=0;n<75;n++){
-    d.step(1/60,{up:n===0,skill:n===22});
+    d.step(1/60,{up:n===0,down:n===22,power:n===22});
     if(b.action==='hit'&&shown.at(-1)!==frameFor(b))shown.push(frameFor(b));
   }
   assert.deepEqual(shown,[56,57,60,61,62,58,59]);

@@ -7,6 +7,10 @@ import { Controls } from '../controls.js';
 function tick(d, frames = 1, keys = {}) {
   for (let i = 0; i < frames; i++) d.step(1 / 60, keys);
 }
+function roll(code,button='light',face=1){
+  const motion=[...code].map(d=>d==='2'?{down:true}:{[(d==='6')===(face===1)?'right':'left']:true});
+  return {...motion.at(-1),motion,[button]:true};
+}
 function spar(opts = {}) {
   const d = new Duel(opts);
   d.think = () => ({});
@@ -86,7 +90,7 @@ test('inputs are facing-relative, allow diagonal rolls and expire when entered s
 });
 
 test('ground, aerial, directional and movement actions resolve and return to idle', () => {
-  for (const k of [{up:true,skill:true}, {down:true,skill:true}]) {
+  for (const k of [{up:true,light:true}, roll('24')]) {
     const d = spar();
     const [a, b] = d.fighters;
     b.x = a.x + 120;
@@ -117,7 +121,7 @@ test('ground, aerial, directional and movement actions resolve and return to idl
 test('projectiles differ by style and cancel each other on collision', () => {
   for (const player of [0, 1, 2]) {
     const d = spar({player});
-    tick(d, 1, {skill:true});
+    tick(d, 1, roll('26'));
     tick(d, 19);
     assert.ok(d.shots.length > 0);
     assert.equal(d.shots[0].id, player);
@@ -127,8 +131,8 @@ test('projectiles differ by style and cancel each other on collision', () => {
     assert.equal(d.shots.length, 0);
   }
   const d = spar({ player: 1, cpu: 1 });
-  d.think = () => ({ skill:true });
-  tick(d, 75, {skill:true});
+  d.think = () => roll('26','light',-1);
+  tick(d, 75, roll('26'));
   assert.ok(d.events.some(e => e.move === 'clash'));
   assert.equal(hitEvents(d).length, 0);
 });
@@ -137,12 +141,13 @@ test('charging fills the gauge and the burst spends it once for multiple hits', 
   for (const player of [0,1,2]) {
     const d = spar({player});
     const [a, b] = d.fighters;
-    tick(d, 1, { super:true });
+    tick(d, 1, roll('2626','power'));
     assert.equal(d.events.at(-1).type, 'empty');
     tick(d, 181, {heavy:true,down:true});
     assert.equal(a.action, 'charge');
     assert.equal(a.energy, 100);
-    tick(d, 1, {super:true});
+    tick(d);
+    tick(d, 1, roll('2626','power'));
     assert.equal(a.energy, 0);
     tick(d, 110);
     assert.equal(b.hp, 66);
@@ -164,7 +169,7 @@ test('walking back blocks, a last-moment block parries and a jump clears a low w
     if (parry) assert.equal(d.fighters[1].action, 'hit');
   }
   const d = spar();
-  d.think = () => ({skill:true});
+  d.think = () => roll('26','light',-1);
   tick(d, 20);
   tick(d, 60, {up:true});
   assert.equal(hitEvents(d).length, 0);
@@ -172,7 +177,7 @@ test('walking back blocks, a last-moment block parries and a jump clears a low w
 
 test('practice keeps meter full, heals the dummy, never ends and does not tick the clock', () => {
   const d = new Duel({ practice:true });
-  for (let i = 0; i < 1010; i++) tick(d, 1, {super:i%18 === 0});
+  for (let i = 0; i < 1010; i++) tick(d, 1, i%18===0?roll('2626'):{});
   assert.ok(hitEvents(d).length > 18);
   assert.equal(d.winner, -1);
   assert.equal(d.time, 60);
@@ -190,7 +195,7 @@ test('time and knockout resolve once, then poses settle without further damage',
   }
   const d = spar();
   d.fighters[1].hp = 1;
-  tick(d, 145, { skill:true });
+  tick(d, 145, roll('26'));
   assert.equal(d.winner, 0);
   assert.equal(d.events.filter(e => e.type === 'ko').length, 1);
   assert.deepEqual(d.fighters.map(f => [f.action,f.p]), [['win',1],['ko',1]]);
@@ -204,7 +209,7 @@ test('seeded arcade matches finish, keep legal positions and leave no shots', ()
     let k = {};
     for (let i = 0; i < 6000 && d.winner < 0; i++) {
       if (i % 11 === 0) k = { light:random()<.3, heavy:random()<.24, up:random()<.1,
-        left:random()<.22, right:random()<.43, skill:random()<.23, super:random()<.1 };
+        left:random()<.22, right:random()<.43, quick:random()<.23, power:random()<.1,down:random()<.19 };
       tick(d, 1, k);
       for (const f of d.fighters) {
         assert.ok(f.y <= 530 && f.y > 0 && f.x >= 78 && f.x <= 1202);
@@ -216,9 +221,9 @@ test('seeded arcade matches finish, keep legal positions and leave no shots', ()
   }
 });
 
-test('forward skill and quarter-circle kick both trigger a facing-relative rush with three impacts', () => {
+test('both kick strengths after a quarter circle trigger a facing-relative rush with three impacts', () => {
   for (const mirrored of [true, false]) {
-    for (const shortcut of [true, false]) {
+    for (const attack of ['quick','heavy']) {
       const d = spar({ player:0 });
       const [a,b] = d.fighters;
       a.x = mirrored ? 800 : 450;
@@ -226,8 +231,8 @@ test('forward skill and quarter-circle kick both trigger a facing-relative rush 
       const start = a.x;
       const forward = mirrored ? 'left' : 'right';
       tick(d, 2);
-      if (!shortcut) tick(d, 3, {down:true});
-      tick(d, 1, { [forward]:true, [shortcut ? 'skill' : 'heavy']:true });
+      tick(d, 3, {down:true});
+      tick(d, 1, { [forward]:true, [attack]:true });
       assert.equal(a.move, 'unique');
       assert.equal(a.action, 'special');
       tick(d, 58);
@@ -239,17 +244,17 @@ test('forward skill and quarter-circle kick both trigger a facing-relative rush 
 });
 
 test('counter catches a timed kick, recovers on a miss, and cannot catch projectiles', () => {
-  for (const challenge of ['heavy','idle','skill']) {
+  for (const challenge of ['heavy','idle','fire']) {
     const d = spar({player:1,cpu:2});
     const [a,b] = d.fighters;
     b.x = a.x + 152;
-    d.think = () => ({ [challenge]:true });
-    tick(d, 1, {right:true,skill:true});
+    d.think = () => challenge==='fire'?roll('26','light',-1):{ [challenge]:true };
+    tick(d, 1, roll('26','heavy'));
     tick(d, 24);
     assert.equal(a.counter, challenge === 'heavy');
     tick(d, 60);
     assert.equal(a.action, 'idle');
-    assert.equal(a.hp < 100, challenge === 'skill');
+    assert.equal(a.hp < 100, challenge === 'fire');
     assert.equal(b.hp < 100, challenge === 'heavy');
     if (challenge === 'heavy') assert.equal(hitEvents(d).length, 1);
   }
@@ -261,7 +266,7 @@ test('ground shock hits once and can be avoided by jumping or keeping distance',
     const [a,b] = d.fighters;
     b.x = a.x + distance;
     d.think = () => ({up:jump});
-    tick(d, 1, {right:true,skill:true});
+    tick(d, 1, roll('26','heavy'));
     tick(d, 65);
     assert.equal(d.events.filter(e => e.type === 'stomp').length, 1);
     assert.equal(hitEvents(d).length, hits);
@@ -297,7 +302,7 @@ test('a rising strike can launch a pursuit only on an unguarded hit', () => {
     const [a,b]=d.fighters;
     b.x=a.x+(result==='miss'?430:142);
     if(result==='guard')d.think=()=>({right:true});
-    tick(d,1,{down:true,skill:true});
+    tick(d,1,roll('24'));
     tick(d,11);
     tick(d,1,{down:true,heavy:true});
     tick(d,102);
@@ -326,7 +331,7 @@ test('forward kick advances and strikes twice, neutral kick only once, air skill
       if(move==='dive'){
         tick(d,1,{up:true});
         tick(d,17);
-        tick(d,1,{skill:true});
+        tick(d,1,{down:true,power:true});
       }else tick(d,1,{heavy:true,[face===1?'right':'left']:move==='spin'});
       assert.equal(a.move,move);
       tick(d,80);
@@ -443,10 +448,59 @@ test('a confirmed vault kick links to the turning finish or rising strike withou
     b.x=a.x+140;
     let max=0;
     for(let n=0;n<88;n++){
-      tick(d,1,n===0?{heavy:true}:n===15?spin?{heavy:true,right:true}:{skill:true,down:true}:{});
+      tick(d,1,n===0?{heavy:true}:n===15?spin?{heavy:true,right:true}:roll('24'):{});
       max=Math.max(max,a.hits);
     }
     assert.deepEqual(hitEvents(d).map(e=>e.move),['heavy',spin?'spin':'rise']);
     assert.equal(max,2);
+  }
+});
+
+test('retired shortcuts cannot attack even with a full gauge',()=>{
+  for(const key of ['skill','super','both']){
+    const d=spar({energy:100});
+    tick(d,32,{[key]:true});
+    const [a]=d.fighters;
+    assert.equal(a.action,'idle');
+    assert.equal(a.energy,100);
+    assert.equal(d.shots.length,0);
+    assert.equal(a.queue.length,0);
+  }
+});
+
+test('light and heavy strikes have distinct neutral timing and impact for all three fighters',()=>{
+  for(const player of [0,1,2]){
+    const results={};
+    for(const key of ['light','quick','power','heavy']){
+      const d=spar({player});
+      const [a,b]=d.fighters;
+      b.x=a.x+140;
+      tick(d,1,{[key]:true});
+      assert.equal(a.move,key);
+      const duration=a.duration;
+      tick(d,60);
+      assert.equal(hitEvents(d).length,1);
+      results[key]={duration,damage:100-b.hp};
+    }
+    const {light,quick,power,heavy}=results;
+    assert.equal(new Set(Object.values(results).map(r=>r.duration)).size,4);
+    assert.ok(light.duration<power.duration && quick.duration<heavy.duration);
+    assert.ok(light.damage<power.damage && quick.damage<heavy.damage);
+  }
+});
+
+test('a double roll can be captured in a single frame but two diagonal taps cannot spend meter',()=>{
+  for(const face of [1,-1])for(const punch of ['light','power']){
+    for(const valid of [true,false]){
+      const d=spar({energy:100});
+      const [a,b]=d.fighters;
+      a.x=640;b.x=640+200*face;
+      tick(d);
+      const dir={down:true,[face===1?'right':'left']:true};
+      if(!valid){tick(d,1,dir);tick(d);}
+      tick(d,1,valid?roll('2626',punch,face):{...dir,[punch]:true});
+      assert.equal(a.move,valid?'super':punch==='light'?'slide':'spring');
+      assert.equal(a.energy,valid?0:100);
+    }
   }
 });

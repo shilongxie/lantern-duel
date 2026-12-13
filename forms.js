@@ -1,16 +1,18 @@
-// Controls are relative to facing. Each row is punch, kick, combined strike.
+// Relative to the fighter's facing. Light punch, light kick, heavy punch, heavy kick.
 const layout = {
-  '原地':['light','heavy','pair'],
-  '→':['dart','spin','rush'],
-  '←':['retreat','high','reverse'],
-  '↑':['rise','wheel','ascend'],
-  '↓':['low','sweep','break'],
-  '↗':['sky','wing','meteor'],
-  '↖':['float','rebound','eagle'],
-  '↘':['slide','reap','spring'],
-  '↙':['sink','hook','coil']
+  '原地':['light','quick','power','heavy'],
+  '→':['dart','stepKick','rush','spin'],
+  '←':['retreat','checkKick','reverse','high'],
+  '↑':['rise','knee','ascend','wheel'],
+  '↓':['low','ankle','break','sweep'],
+  '↗':['sky','leapKick','meteor','wing'],
+  '↖':['float','fadeKick','eagle','rebound'],
+  '↘':['slide','glideKick','spring','reap'],
+  '↙':['sink','lowHook','coil','hook']
 };
 export const titles = {
+  quick:'弹腿',power:'重勾拳',stepKick:'进步弹腿',checkKick:'侧身踢',knee:'跃膝踢',ankle:'低踢',
+  leapKick:'飞燕腿',fadeKick:'退身踢',glideKick:'滑步低踢',lowHook:'回勾腿',
   light:'三连拳',heavy:'腾空踢',pair:'拳腿连击',dart:'飞身冲拳',spin:'回风连环腿',rush:'疾风三叠',
   retreat:'退步气掌',high:'高踢',reverse:'燕返',rise:'升龙',wheel:'凌空旋踢',ascend:'挑空追击',
   low:'伏虎拳',sweep:'扫堂腿',break:'破下盘',sky:'冲天拳',wing:'穿云飞踢',meteor:'流星坠',
@@ -27,8 +29,8 @@ export function directionalMove(x,y,button){
 // Reach is measured to the hand or boot, height is relative to the moving root.
 const part=(pose,time,damage,reach,height,travel=38,peak=0,retreat=0)=>({
   pose,time,damage,reach,height,travel,peak,retreat,
-  leg:['high','turn','flying','sweep'].includes(pose),
-  low:pose==='sweep'||pose==='low'
+  leg:['airQuick','snap','shin','high','turn','flying','sweep'].includes(pose),
+  low:pose==='shin'||pose==='sweep'||pose==='low'
 });
 const jab=()=>part('jab',.196,4,127,147,66);
 const low=(d=7,step=38,back=0)=>part('low',.345,d,148,69,step,0,back);
@@ -44,7 +46,16 @@ function chain(...parts){
   const duration=parts.reduce((n,part)=>n+part.time,0);
   return {duration,start:0,parts};
 }
+const snap=(step,peak=0,back=0)=>part('snap',.278,6,130,158,step,peak,back);
+const shin=(step,back=0)=>part('shin',.316,6,149,18,step,0,back);
 export const forms={
+  airQuick:chain(part('airQuick',.263,6,146,50)),
+  airPower:chain(part('airPower',.37,11,130,65)),
+  quick:chain(snap(24)),power:chain(part('upper',.432,12,121,160,50)),
+  stepKick:chain(snap(105)),checkKick:chain(snap(56,0,46)),
+  knee:chain(snap(59,43)),ankle:chain(shin(24)),
+  leapKick:chain(part('flying',.332,7,145,33,136,95)),
+  fadeKick:chain(snap(112,29,66)),glideKick:chain(shin(122)),lowHook:chain(shin(80,60)),
   dart:chain(dart()), low:chain(low()), sweep:chain(sweep()), wheel:chain(turn()),
   retreat:chain(palm(0)), float:chain(palm(80)),
   sky:chain(dart(11,173,78)),wing:chain(fly()),
