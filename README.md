@@ -1,6 +1,6 @@
 # 灯影决
 
-[打开游戏](https://shilongxie.github.io/lantern-duel/)
+[打开游戏](https://shilongxie.github.io/lantern-duel/?v=2.0)　·　[观看三名侠客的练习场演示（16 秒，无声）](https://shilongxie.github.io/lantern-duel/preview/duel.mp4)
 
 横屏武侠格斗游戏。支持手机触控、键盘和单人对战电脑。场景、角色设计、动作、特效和音乐均为本项目制作。
 
@@ -44,11 +44,13 @@ python3 -m http.server 8789 --bind 127.0.0.1
 在另一个终端运行测试。
 
 ```sh
-node --test tests/engine.mjs
+node --test tests/engine.mjs tests/cels.mjs
 node tests/smoke.mjs http://127.0.0.1:8789/
 BROWSER=webkit node tests/smoke.mjs http://127.0.0.1:8789/
 ```
 
 ## 素材说明
 
-立绘和场景使用图像生成工具制作。战斗角色由 Canvas 分层绘制并通过关节动画驱动，声音由 Web Audio 实时合成。书法字采用 [Ma Shan Zheng](https://github.com/googlefonts/mashanzheng) 的本地子集，遵循 [SIL Open Font License 1.1](assets/OFL.txt)。
+立绘、场景和战斗动作画帧使用图像生成工具制作。每名角色使用 84 张完整姿势画帧，包括地面和空中的独立拳脚动作。三套透明 WebP 图集在开战前加载，演示视频仅在点击时加载。
+
+`frames.js` 记录每帧的裁切范围和脚底定位点。`cels.js` 按出招进度切换画帧，让命中停顿、连招和收势跟随战斗判定。游戏由 Canvas 绘制，声音由 Web Audio 实时合成。书法字采用 [Ma Shan Zheng](https://github.com/googlefonts/mashanzheng) 的本地子集，遵循 [SIL Open Font License 1.1](assets/OFL.txt)。

@@ -1,7 +1,8 @@
 import {Duel} from './engine.js';
 import {AudioDirector} from './sound.js';
 import {layout,Controls} from './controls.js';
-import {Painter} from './paint.js';
+import {Painter} from './paint.js?v=2.0';
+import {prepareFighters} from './fighters.js?v=2.0';
 
 const $=selector=>document.querySelector(selector);
 const stage=$('#stage'), canvas=$('#world');
@@ -100,6 +101,21 @@ function menu(){
   $('#toast').classList.remove('show');background(0);audio.scene('menu');
 }
 function start(train){
+  if(!ready){
+    if(loading)return;
+    loading=true;
+    $('#boot').hidden=false;
+    const label=$('#boot');
+    label.style.font="600 30px system-ui";
+    label.textContent='正在载入人物动作…';
+    const attempt=loadingAssets||preload();
+    attempt.then(ok=>{
+      label.hidden=true;loading=false;
+      if(ok)start(train);
+      else notify('人物未能载入，请再次点击重试');
+    });
+    return;
+  }
   close();practice=train;phase='intro';count=[0,0];series=0;streak=0;topCombo=0;
   rivals=[order[1],order[2],order[0]];
   stage.classList.remove('menu');$('#arena').hidden=false;$('#lobby').hidden=true;$('#tools').hidden=true;
@@ -289,6 +305,15 @@ function render(now){
   }
   requestAnimationFrame(render);
 }
+let ready=false,loading=false,loadingAssets=null;
+function preload(){
+  loadingAssets=prepareFighters((n,total)=>{
+    if(loading)$('#boot').textContent='正在载入人物动作　'+n+' / '+total;
+  }).then(()=>ready=true).catch(()=>false).finally(()=>{loadingAssets=null;});
+  return loadingAssets;
+}
+preload();
+$('#boot').style.pointerEvents='auto';
 $('#boot').hidden=true;
 requestAnimationFrame(render);
 for(const [,file] of scenes.slice(1)){

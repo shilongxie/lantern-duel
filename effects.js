@@ -134,7 +134,7 @@ function signature(c, f, p) {
       if (d < -.085 || d > .21) continue;
       c.save();
       const x = 144 - 103 * sat(-d / .085) + 23 * sat(d / .18);
-      c.translate(x, [-130, -159, -104][j]);
+      c.translate(x, [-124, -135, -78][j]);
       c.rotate([-.14, -.30, .25][j]);
       c.globalAlpha *= sat(1 + d / .085) * sat(1 - d / .21);
       glow(c, -14, 0, 65, 29, p[1], .82);
@@ -213,7 +213,10 @@ function trail(c, f) {
   if (f.action === 'special' && f.move !== 'rise') {
     const ult = f.move === 'super', a = sat(phase / .36);
     const r = (ult ? 44 : 26) * (.42 + a * .58);
-    const x = -10 + 134 * sat((phase - .21) / .17), y = -115;
+    const push = sat((phase - .21) / .17);
+    const x = -10 + (ult?140:127) * push;
+    const palmY = ult ? [130,140,133][f.id] : [158,146,149][f.id];
+    const y = -115 + (115-palmY)*push;
     c.globalAlpha *= sat((.69 - phase) * 5);
     glow(c, x, y, r * 1.6, r * 1.6, p[1], .88);
     glow(c, x, y, r, r, p[3], .98);
@@ -229,7 +232,7 @@ function trail(c, f) {
   c.globalAlpha *= sat((offset + .14) * 8) * sat((.29 - offset) * 5.35);
   const advance = sat((offset + .14) * 6);
   if (kick || rise || upper) {
-    const x = rise ? -12 : 12, y = rise ? -144 : -111;
+    const x = rise ? -12 : 12, y = rise ? -144 : f.wasAir ? -56 : -111;
     const radius = kick ? 148 : rise ? 135 : 115;
     const a = (kick ? 1.04 : 1.19) - (kick ? 1.40 : 2.15) * advance - max(0, offset) * 1.6;
     const arc = (rise ? 2.32 : 1.52) * (.48 + .52 * advance);
@@ -238,7 +241,7 @@ function trail(c, f) {
     crescent(c, x, y, radius - 3, a, arc * .78, 8, p[3]);
     glow(c, x + radius * cos(a), y + radius * sin(a), 33, 33, p[2], .75);
   } else {
-    const y = f.combo === 2 ? -141 : -147, x = 40 + advance * 102;
+    const y = f.wasAir ? -61 : f.combo === 2 ? -149 : -157, x = 40 + advance * 102;
     for (let j = -1; j <= 1; j++) {
       shard(c, x - 20, y + 13 * j, PI + .10 * j, j ? 49 : 78, j ? 3 : 7, j ? p[2] : p[1]);
     }
@@ -266,7 +269,7 @@ function aura(c, f, time) {
 
 function burst(c, e) {
   const u = sat(e.age / e.life), v = 1 - u, p = e.palette;
-  const r = (37 + 16 * e.power) * (.54 + sqrt(u));
+  const r = (32 + 15 * e.power) * (.54 + sqrt(u));
   c.save();
   c.translate(e.x, e.y);
   c.scale(e.face, 1);

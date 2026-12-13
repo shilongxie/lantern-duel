@@ -1,5 +1,5 @@
-import {drawFighter} from './fighters.js';
-import {Effects} from './effects.js';
+import {drawFighter} from './fighters.js?v=2.0';
+import {Effects} from './effects.js?v=2.0';
 const tones=['#ff6840','#43f9ec','#cf9bff'];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const motes=Array.from({length:84},(_,i)=>({
@@ -33,10 +33,9 @@ function shadow(c,f){
   shade.addColorStop(0,'#070615cf');shade.addColorStop(.5,'#0d06168c');shade.addColorStop(1,'#1e071600');
   c.fillStyle=shade;c.fillRect(-1,-1,2,2);c.restore();
 }
-function actor(c,f,t,echo=false){
+function actor(c,f,t){
   c.save();c.translate(f.x,f.y);c.scale(f.face,1);
-  if(echo)c.globalAlpha=.19;
-  drawFighter(c,{...f,vx:f.face*f.vx},t);
+  drawFighter(c,{...f,vx:f.face*f.vx,p:f.action==='idle'?((t*.98+f.id*.27)%1):f.p});
   c.restore();
 }
 function caption(c,x,y,words,size,side,color='#ffe4a9'){
@@ -51,7 +50,7 @@ export class Painter {
   }
   reset(){
     this.fx=new Effects();this.shake=0;this.zoom=1;this.x=640;this.moves=[null,null];
-    this.echo=[];this.shade=0;
+    this.shade=0;
   }
   emit(e,duel,characters){
     this.fx.emit(e,duel);
@@ -85,21 +84,14 @@ export class Painter {
     c.scale(this.zoom,this.zoom);c.translate(-this.x,-530);
     shadow(c,a);shadow(c,b);
     this.fx.behind(c,duel,t);
-    for(const ghost of this.echo){
-      ghost.life-=dt;
-      if(ghost.life>0)actor(c,ghost.f,ghost.t,true);
-    }
-    this.echo=this.echo.filter(g=>g.life>0);
     const front=a.action==='hit'||b.action==='special'||b.action==='heavy';
     for(const f of front?[a,b]:[b,a]){
-      if(dt>0&&(f.action==='dash'||f.move==='rise')&&!this.echo.some(g=>g.f.i===f.i&&t-g.t<.046))
-        this.echo.push({f:{...f},t,life:.11});
       actor(c,f,t);
     }
     this.fx.front(c,duel,t);
     if(b.alt&&duel.winner===-1){
       // Keep the player's identity obvious on a mirror match, even after a crossover.
-      c.save();c.translate(a.x,Math.max(130,a.y-246+Math.sin(t*4)*4));
+      c.save();c.translate(a.x,Math.max(130,a.y-266+Math.sin(t*4)*4));
       c.beginPath();c.moveTo(-11,-9);c.lineTo(11,-9);c.lineTo(0,4);c.closePath();
       c.fillStyle='#ffe6a1';c.strokeStyle='#381911';c.lineWidth=2;c.fill();c.stroke();
       c.restore();
