@@ -78,6 +78,7 @@ export class Controls {
     }
 
     const stick=document.querySelector('#stick'), knob=stick.querySelector('b');
+    this.knob=knob;
     const drag=e=>{
       if(this.pointer!==e.pointerId)return;
       const {portrait,scale}=view();
@@ -160,6 +161,11 @@ export class Controls {
       else delete pad[key];
     }
     const changed=attacks.some(k=>pad[k]!==this.pad?.[k]);
+    if(this.knob && this.pointer===null && directions.some(k=>pad[k]!==this.pad[k])){
+      const dx=(pad.right?1:0)-(pad.left?1:0),dy=(pad.down?1:0)-(pad.up?1:0);
+      const r=dx&&dy?46:65;
+      this.knob.style.transform=dx||dy?'translate('+dx*r+'px,'+dy*r+'px)':'';
+    }
     this.pad=pad;
     if(changed)this.showKeys();
     const motion=this.atAttack||this.motion||[];

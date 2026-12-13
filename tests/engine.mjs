@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Duel } from '../engine.js';
+import { Duel, MAX_HP } from '../engine.js';
 import { boots, kick } from '../kicks.js';
 import { Controls } from '../controls.js';
 
@@ -49,7 +49,7 @@ test('a press attacks once, rapid taps buffer a three-punch chain for every styl
     assert.equal(hitEvents(d).length, 3);
     assert.equal(a.combo, 3);
     assert.equal(a.hits, 3);
-    assert.ok(b.hp < 84 && b.hp > 70);
+    assert.ok(MAX_HP-b.hp >= 16 && MAX_HP-b.hp <= 23);
     tick(d, 72);
     assert.equal(a.hits, 0);
     b.x = a.x + 140;
@@ -150,7 +150,7 @@ test('charging fills the gauge and the burst spends it once for multiple hits', 
     tick(d, 1, roll('2626','power'));
     assert.equal(a.energy, 0);
     tick(d, 110);
-    assert.equal(b.hp, 66);
+    assert.equal(b.hp, MAX_HP-34);
     assert.equal(hitEvents(d).length, [5,3,2][player]);
     assert.equal(d.events.filter(e => e.type === 'super').length, 1);
   }
@@ -163,7 +163,7 @@ test('walking back blocks, a last-moment block parries and a jump clears a low w
     d.think = () => ({heavy:true});
     if (parry) tick(d, 10);
     tick(d, 17, {left:true});
-    assert.equal(d.fighters[0].hp, 100);
+    assert.equal(d.fighters[0].hp, MAX_HP);
     const e = d.events.find(e => e.type === 'guard');
     assert.equal(e.move, parry ? 'parry' : 'heavy');
     if (parry) assert.equal(d.fighters[1].action, 'hit');
@@ -183,15 +183,15 @@ test('practice keeps meter full, heals the dummy, never ends and does not tick t
   assert.equal(d.time, 60);
   assert.ok(d.fighters.every(f => f.energy === 100 && f.hp > 0));
   tick(d, 225);
-  assert.equal(d.fighters[1].hp, 100);
+  assert.equal(d.fighters[1].hp, MAX_HP);
 });
 
 test('time and knockout resolve once, then poses settle without further damage', () => {
-  for (const hp of [50,100]) {
+  for (const hp of [50,MAX_HP]) {
     const d = spar({hp});
     tick(d, 3600);
     assert.equal(d.time, 0);
-    assert.equal(d.winner, hp === 100 ? 0 : 1);
+    assert.equal(d.winner, hp === MAX_HP ? 0 : 1);
   }
   const d = spar();
   d.fighters[1].hp = 1;
@@ -213,7 +213,7 @@ test('seeded arcade matches finish, keep legal positions and leave no shots', ()
       tick(d, 1, k);
       for (const f of d.fighters) {
         assert.ok(f.y <= 530 && f.y > 0 && f.x >= 78 && f.x <= 1202);
-        assert.ok(f.hp >= 0 && f.hp <= 100 && f.energy >= 0 && f.energy <= 100);
+        assert.ok(f.hp >= 0 && f.hp <= MAX_HP && f.energy >= 0 && f.energy <= 100);
       }
     }
     assert.ok(d.winner === 0 || d.winner === 1);
@@ -254,8 +254,8 @@ test('counter catches a timed kick, recovers on a miss, and cannot catch project
     assert.equal(a.counter, challenge === 'heavy');
     tick(d, 60);
     assert.equal(a.action, 'idle');
-    assert.equal(a.hp < 100, challenge === 'fire');
-    assert.equal(b.hp < 100, challenge === 'heavy');
+    assert.equal(a.hp < MAX_HP, challenge === 'fire');
+    assert.equal(b.hp < MAX_HP, challenge === 'heavy');
     if (challenge === 'heavy') assert.equal(hitEvents(d).length, 1);
   }
 });
@@ -291,7 +291,7 @@ test('buffered three punches and a kick launch a six-hit pursuit on either side,
       assert.equal(maxHits,6);
       assert.ok(airborne && a.y===530 && b.y===530);
       assert.equal(d.events.filter(e=>e.move==='slam').length,1);
-      assert.ok(b.hp>=60 && b.hp<=75);
+      assert.ok(MAX_HP-b.hp<=40 && MAX_HP-b.hp>=25);
     }
   }
 });
@@ -480,7 +480,7 @@ test('light and heavy strikes have distinct neutral timing and impact for all th
       const duration=a.duration;
       tick(d,60);
       assert.equal(hitEvents(d).length,1);
-      results[key]={duration,damage:100-b.hp};
+      results[key]={duration,damage:MAX_HP-b.hp};
     }
     const {light,quick,power,heavy}=results;
     assert.equal(new Set(Object.values(results).map(r=>r.duration)).size,4);

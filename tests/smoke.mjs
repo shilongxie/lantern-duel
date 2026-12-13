@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 const { PLAYWRIGHT_PATH, BROWSER = 'chromium' } = process.env;
-const url = new URL(process.argv[2] || 'http://127.0.0.1:8789/?v=3.3');
+const url = new URL(process.argv[2] || 'http://127.0.0.1:8789/?v=3.4');
 url.searchParams.delete('practice');
 const shots = process.argv[3] || process.env.SHOT_DIR;
 const playwright = PLAYWRIGHT_PATH
@@ -30,7 +30,7 @@ const pad = { light:'轻拳', quick:'轻脚', power:'重拳', heavy:'重脚' };
 // through the browser and normal game loop, including energy checks.
 async function observeMoves() {
   await page.evaluate(async () => {
-    const {Duel} = await import('./engine.js?v=3.3');
+    const {Duel} = await import('./engine.js?v=3.4');
     const {begin,read} = Duel.prototype;
     window.started = [];
     Duel.prototype.begin = function(f,move) {
@@ -160,7 +160,7 @@ try {
   await page.goto(direct.href,{waitUntil:'load',timeout:90000});
   await visible('#arena');
   await visible('#kickLab');
-  assert.match(await page.locator('#timer span').innerText(),/练招 3\.3/);
+  assert.match(await page.locator('#timer span').innerText(),/练招 3\.4/);
   await tap('#openMoves');
   assert.equal(await page.locator('.directions tbody tr').count(),9);
   assert.equal(await page.locator('.directions tbody td').count(),36);
@@ -179,7 +179,7 @@ try {
     await page.evaluate(()=>window.painted.length=0);
     await tap('[data-key="heavy"]');
     const rect=await page.evaluate(async i=>{
-      const {vaultAtlases}=await import('./vault-frames.js?v=3.3');
+      const {vaultAtlases}=await import('./vault-frames.js?v=3.4');
       return vaultAtlases[i].frames[i===0?12:8];
     },i);
     await page.waitForFunction(([id,x,y])=>window.painted.some(([n,a,b])=>n===id&&a===x&&b===y),

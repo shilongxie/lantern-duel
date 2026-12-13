@@ -28,7 +28,7 @@ export function directionalMove(x,y,button){
 // Time, movement, art and collision are defined per strike, not per animation.
 // Reach is measured to the hand or boot, height is relative to the moving root.
 const part=(pose,time,damage,reach,height,travel=38,peak=0,retreat=0)=>({
-  pose,time,damage,reach,height,travel,peak,retreat,
+  pose,time:time*.84,damage,reach,height,travel,peak,retreat,
   leg:['airQuick','snap','shin','high','turn','flying','sweep'].includes(pose),
   low:pose==='shin'||pose==='sweep'||pose==='low'
 });

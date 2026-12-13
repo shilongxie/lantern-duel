@@ -1,9 +1,9 @@
-import {directionRows,titles} from './forms.js?v=3.3';
-import {Duel} from './engine.js?v=3.3';
-import {AudioDirector} from './sound.js';
-import {layout,Controls} from './controls.js?v=3.3';
-import {Painter} from './paint.js?v=3.3';
-import {prepareFighters} from './fighters.js?v=3.3';
+import {directionRows,titles} from './forms.js?v=3.4';
+import {Duel,MAX_HP} from './engine.js?v=3.4';
+import {AudioDirector} from './sound.js?v=3.4';
+import {layout,Controls} from './controls.js?v=3.4';
+import {Painter} from './paint.js?v=3.4';
+import {prepareFighters} from './fighters.js?v=3.4';
 
 const $=selector=>document.querySelector(selector);
 const stage=$('#stage'), canvas=$('#world');
@@ -23,6 +23,24 @@ let view, duel=null, practice=false, popup='', phase='menu';
 let order=[0,1,2], rivals=[1,2,0], count=[0,0], clock=0, scene=0, trainingScene=0;
 let streak=0, topCombo=0, enabled=true, totalWins=0, series=0, sparring=false;
 let slow=false;
+const ranks=['新手','高手','宗师'];
+let difficulty=2, survival=false, wins=0, best=0;
+try{
+  const saved=Number(localStorage.getItem('lantern.difficulty'));
+  if([1,2,3].includes(saved))difficulty=saved;
+}catch{}
+function showLevel(){
+  const name=ranks[difficulty-1];
+  $('#level').innerHTML='难度 · '+name+'<svg><use href="#arrow"/></svg>';
+  $('#level').setAttribute('aria-label','难度'+name+'，点击切换');
+}
+showLevel();
+$('#level').onclick=()=>{
+  difficulty=difficulty%3+1;
+  showLevel();
+  audio.play('pick',1);
+  try{localStorage.setItem('lantern.difficulty',String(difficulty));}catch{}
+};
 const inKickLab=()=>kickPractice&&practice&&!sparring;
 try{enabled=localStorage.getItem('lantern.audio')!=='off';totalWins=Number(localStorage.getItem('lantern.wins'))||0;}catch{}
 let touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
@@ -106,7 +124,7 @@ function menu(){
   stage.classList.add('menu');$('#arena').hidden=true;$('#lobby').hidden=false;$('#tools').hidden=false;
   $('#toast').classList.remove('show');background(0);audio.scene('menu');
 }
-function start(train){
+function start(train,solo=false){
   if(!ready){
     if(loading)return;
     loading=true;
@@ -117,12 +135,16 @@ function start(train){
     const attempt=loadingAssets||preload();
     attempt.then(ok=>{
       label.hidden=true;loading=false;
-      if(ok)start(train);
+      if(ok)start(train,solo);
       else notify('人物未能载入，请再次点击重试');
     });
     return;
   }
-  close();practice=train;phase='intro';count=[0,0];series=0;streak=0;topCombo=0;
+  close();practice=train;survival=solo;wins=0;best=0;
+  if(survival){
+    try{best=Number(localStorage.getItem('lantern.record.'+difficulty))||0;}catch{}
+  }
+  phase='intro';count=[0,0];series=0;streak=0;topCombo=0;
   rivals=[order[1],order[2],order[0]];
   stage.classList.remove('menu');$('#arena').hidden=false;$('#lobby').hidden=true;$('#tools').hidden=true;
   $('#reset').hidden=!train;
@@ -131,15 +153,20 @@ function start(train){
 function message(words,sub=''){
   $('#message').innerHTML=words?'<b>'+words+'</b>'+(sub?'<span>'+sub+'</span>':''):'';
 }
-function round(previous=null) {
+function round(previous=null,restore='') {
   control.clear();painter.reset();clock=0;debt=0;
   phase=practice?'fight':'intro';
-  background(practice?trainingScene:Math.max(...count));
+  const stageIndex=survival?wins:Math.max(...count);
+  background(practice?trainingScene:stageIndex%scenes.length);
   const was=previous?.winner, prior=previous?.fighters[was];
-  const hp=prior?Math.min(100,Math.max(1,prior.hp)+12):100;
-  duel=new Duel({player:order[count[0]],cpu:rivals[count[1]],level:count[1]+1,practice,
-    hp:was===0?hp:100,energy:was===0?prior.energy:0});
-  if(was===1){duel.fighters[1].hp=hp;duel.fighters[1].energy=prior.energy;}
+  const recovery=survival?(restore==='hp'?60:0):24;
+  const hp=prior?Math.min(MAX_HP,Math.max(1,prior.hp)+recovery):MAX_HP;
+  const energy=restore==='energy'?100:(prior?.energy||0);
+  const level=practice?difficulty:Math.min(3,difficulty+Math.floor((survival?wins:count[1])/2));
+  const rival=survival?rivals[wins%3]:rivals[count[1]];
+  duel=new Duel({player:order[count[0]],cpu:rival,level,practice,
+    hp:was===0?hp:MAX_HP,energy:was===0?energy:0});
+  if(was===1){duel.fighters[1].hp=hp;duel.fighters[1].energy=energy;}
   if(practice){
     duel.fighters[0].x=570;duel.fighters[1].x=710;
     if(inKickLab())duel.think=function(){
@@ -149,15 +176,12 @@ function round(previous=null) {
       if(Math.abs(b.x-a.x)>165)return b.x>a.x?{left:true}:{right:true};
       return {};
     };
-    else if(sparring)duel.think=function(){
-      const [a,b]=this.fighters;
-      if(Math.abs(b.x-a.x)>169)return b.x>a.x?{left:true}:{right:true};
-      return {heavy:(this.clock%1.75)<.09};
-    };
+    else if(sparring)duel.think=dt=>Duel.prototype.think.call(duel,dt,true);
     message('');
   }else{
     duel.fighters[1].alt=duel.fighters[0].id===duel.fighters[1].id;
-    message('第'+('一二三四五'[count[0]+count[1]])+'战',scenes[scene][0]);audio.play('round');
+    message(survival?'守擂第 '+(wins+1)+' 战':'第'+('一二三四五'[count[0]+count[1]])+'战',
+      ranks[level-1]+' · '+scenes[scene][0]);audio.play('round');
   }
   $('#lesson').hidden=!practice||sparring||kickPractice;
   $('#kickLab').hidden=!inKickLab();
@@ -166,6 +190,7 @@ function round(previous=null) {
 }
 $('#train').onclick=()=>start(true);
 $('#play').onclick=()=>start(false);
+$('#survive').onclick=()=>start(false,true);
 $('#reset').onclick=()=>{if(!popup&&practice){audio.play('tap');round();}};
 $('#swap').onclick=()=>{
   if(popup||!inKickLab())return;
@@ -186,12 +211,12 @@ function buildBars(){
     const f=duel.fighters[i];
     const roster=(i?rivals:order).map((id,j)=>j===count[i]?'':'<i class="portrait '+(j<count[i]?'out':'')+'" style="'+position(id)+'"></i>').join('');
     el.innerHTML='<div class="portrait" style="'+position(f.id)+'"></div>'+
-      '<div class="info"><strong>'+heroes[f.id].name+'</strong><span class="tag">'+(i?(practice?(sparring?'陪练':'木人'):'对手'):'我方')+'</span>'+
-      '<div class="reserve">'+(practice?'':roster)+'</div></div>'+
-      '<div class="hp"><div class="track"><i></i><b></b></div></div><div class="energy"><div class="track"><b></b></div></div><small>气满</small>';
-    return {hp:el.querySelector('.hp b'),delay:el.querySelector('.hp i'),energy:el.querySelector('.energy b')};
+      '<div class="info"><strong>'+heroes[f.id].name+'</strong><span class="tag">'+(i?(practice?(sparring?'陪练':'木人'):ranks[duel.ai.level-1]):survival?'擂主':'我方')+'</span>'+
+      '<div class="reserve">'+(practice||survival?'':roster)+'</div></div>'+
+      '<div class="hp"><div class="track"><i></i><b></b></div></div><div class="energy"><div class="track"><b></b></div></div><div class="guardMeter" aria-label="防御"><div class="track"><b></b></div></div><small>气满</small>';
+    return {hp:el.querySelector('.hp b'),delay:el.querySelector('.hp i'),energy:el.querySelector('.energy b'),guard:el.querySelector('.guardMeter b')};
   });
-  $('#timer span').textContent=inKickLab()?'练招 3.3':practice?'练习场':scenes[scene][0];
+  $('#timer span').textContent=inKickLab()?'练招 3.4':practice?'练习场':survival?wins+' 连胜':scenes[scene][0];
 }
 function updateBars(){
   const text=practice?'∞':String(Math.ceil(duel.time)).padStart(2,'0');
@@ -199,7 +224,12 @@ function updateBars(){
   for(const f of duel.fighters){
     const m=meters[f.i],full=f.energy>=100;
     if(m.health!==f.hp){
-      m.hp.style.transform=m.delay.style.transform='scaleX('+f.hp/100+')';m.health=f.hp;
+      m.hp.style.transform=m.delay.style.transform='scaleX('+f.hp/MAX_HP+')';m.health=f.hp;
+    }
+    if(m.posture!==f.guard){
+      m.guard.style.transform='scaleX('+f.guard/100+')';
+      m.guard.closest('.guardMeter').classList.toggle('critical',f.guard<34);
+      m.posture=f.guard;
     }
     if(m.qi!==f.energy){
       m.energy.style.transform='scaleX('+f.energy/100+')';m.qi=f.energy;
@@ -223,12 +253,13 @@ function modal(type,title,body,buttons){
 }
 function resume(){close();audio.scene('fight');}
 function pause(){
-  if(!duel||popup==='end')return;
+  if(!duel||popup==='end'||popup==='recover')return;
   audio.scene('pause');
   modal('paused','暂停',
     '<div class="settings"><button class="quiet" id="helpOpt">出招表</button><button class="quiet" id="soundOpt"></button>'+
-    (practice?'<button class="quiet" id="switchMap">更换场景</button><button class="quiet" id="dummy">'+(sparring?'切换木人':'陪练还手')+'</button>':'')+'</div>',
-    [['home','返回选人',menu],['restart','重新开始',()=>start(practice)],['resume','继续',resume,true]]);
+    (practice?'<button class="quiet" id="switchMap">更换场景</button><button class="quiet" id="dummy">'+(sparring?'切换木人':'陪练还手')+'</button>':'')+'</div>'+
+    '<p class="tactics"><b>后 ＋ 重拳</b>　近身防住或连挨两击，在地面消耗半管气震退对手<br>短金条代表防御，持续格挡会破防。命中瞬间按后可招架。</p>',
+    [['home','返回选人',menu],['restart','重新开始',()=>start(practice,survival)],['resume','继续',resume,true]]);
   $('#helpOpt').onclick=guide;$('#soundOpt').onclick=toggleAudio;syncAudio();
   if(practice)$('#switchMap').onclick=()=>{trainingScene=(trainingScene+1)%3;resume();background(trainingScene);if(!inKickLab())$('#timer span').textContent=scenes[trainingScene][0];};
   if(practice)$('#dummy').onclick=()=>{sparring=!sparring;resume();round();};
@@ -242,11 +273,11 @@ function guide(){
     [h.super,'满气 ↓ → ↓ → ＋ 拳'],[h.dive,'空中 ↓ ＋ 重拳'],
     ['三连拳','近身连按三次轻拳'],[h.chase,'挑空命中后接重脚'],
     ['蓄气','按住 ↓ 和重脚'],['冲刺','快速连推两次方向'],
-    ['防御 / 招架','按后 / 命中瞬间按后'],['拳腿连击','轻拳和轻脚同时按']
+    ['防御 / 招架','按后 / 命中瞬间按后'],['震退 · 半气','格挡或挨两击时 ←＋重拳']
   ];
   const basics=
     '<div class="moves">'+moves.map(([k,v])=>'<div><b>'+k+'</b><span>'+v+'</span></div>').join('')+'</div>'+
-    '<p class="note">面向右时，摇杆从下滑到右，再按拳。轻重都能出招，换边后左右相反。</p>'+
+    '<p class="note">面向右时，从下滑到右再按拳。轻重均可，换边左右相反。轻拳轻脚同按可合击。</p>'+
     '<p class="note">手柄 X 轻拳　A 轻脚　Y 重拳　B 重脚。用十字键或左摇杆移动。</p>';
   const nameOf=label=>label==='腾空踢'?h.heavy:label==='升龙'?h.rise:label;
   // Use the same arrow at every angle. Some mobile fonts shrink diagonal arrows.
@@ -277,6 +308,36 @@ function guide(){
 }
 $('#openMoves').onclick=$('#manual').onclick=()=>{audio.play('tap');guide();};
 $('#pauseBtn').onclick=pause;
+// The challenger always enters fresh. The defending fighter can replenish
+// health or spend the next round with a full meter, but cannot do both.
+function nextChallenge(){
+  const [a]=duel.fighters;
+  message('');
+  phase='break';
+  if(duel.winner===1){
+    audio.scene('end');audio.play('lose');
+    modal('end','守擂结束',
+      '<div class="winrow">'+ranks[difficulty-1]+' <b>'+wins+'</b> 连胜</div>'+
+      '<p>最高连击 '+topCombo+'　·　本难度纪录 '+best+' 胜</p>',
+      [['home','返回选人',menu],['again','再守一擂',()=>start(false,true),true]]);
+    return;
+  }
+  wins++;
+  if(wins>best){
+    best=wins;
+    try{localStorage.setItem('lantern.record.'+difficulty,String(best));}catch{}
+  }
+  const next=heroes[rivals[wins%3]].name;
+  const proceed=type=>{close();audio.scene('fight');round(duel,type);};
+  audio.scene('pause');
+  const pct=n=>Math.round(n/MAX_HP*100)+'%';
+  modal('recover',wins+' 连胜',
+    '<div class="winrow">下一位　'+next+'　·　'+scenes[wins%3][0]+'</div>'+
+    '<p class="choice">体力 <b>'+pct(a.hp)+'</b>　气力 <b>'+Math.floor(a.energy)+'%</b>　·　本难度纪录 '+best+' 胜</p>'+
+    '<p class="short">选一项补给，继续守擂</p>',
+    [['home','返回选人',menu],['refill','气力补满',()=>proceed('energy')],
+     ['heal','回血至 '+pct(Math.min(MAX_HP,a.hp+60)),()=>proceed('hp'),true]]);
+}
 function finish(won){
   phase='end';audio.scene('end');audio.play(won?'win':'lose');
   if(won){totalWins++;try{localStorage.setItem('lantern.wins',String(totalWins));}catch{}}
@@ -286,7 +347,7 @@ function finish(won){
     [['home','返回选人',menu],['again','再战一场',()=>start(false),true]]);
 }
 function escape(){
-  if(popup==='end')return menu();
+  if(popup==='end'||popup==='recover')return menu();
   if(popup==='guide')return $('#dismiss').click();
   if(popup==='paused')return resume();
   if(duel)pause();
@@ -338,6 +399,7 @@ function simulate(dt){
     message(duel.time<=0?'时尽':'击倒',heroes[duel.fighters[duel.winner].id].name+'胜');
   }
   if(phase==='ko'&&clock>1.38){
+    if(survival)return nextChallenge();
     const loser=1-duel.winner;
     count[loser]++;
     series=loser===0?0:series+1;

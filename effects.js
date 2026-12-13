@@ -1,4 +1,4 @@
-import {kick, boots} from './kicks.js?v=3.3';
+import {kick, boots} from './kicks.js?v=3.4';
 // All effect lifetimes are in seconds. No gameplay state is changed here.
 const { PI, cos, sin, min, max, random, sqrt } = Math;
 const TAU = 2 * PI, sat = x => min(1, max(0, x));
@@ -278,6 +278,21 @@ function kickTrail(c, f, front) {
   if(f.part){
     const {pose,leg,time}=f.part;
     if(!leg)return;
+    if(pose==='snap'||pose==='airQuick'){
+      if(front)return;
+      const t=(f.beat-.44)/.24;
+      if(t<=-1||t>=1)return;
+      const p=styles[f.id],air=pose==='airQuick';
+      c.save();
+      c.translate(f.part.reach-9-53*max(0,-t),-f.part.height);
+      c.rotate(air?.43:-.61);
+      c.globalAlpha*=1-t*t;
+      shard(c,-35,0,PI,86,7,p[1]);
+      shard(c,-32,-2,PI,74,2,p[3]);
+      shard(c,-46,11,PI-.06,56,2,p[2]);
+      c.restore();
+      return;
+    }
     if(pose==='sweep'||pose==='shin'){
       const t=(f.beat-.44)/.24;
       if(front||t<=-1||t>=1)return;
@@ -377,22 +392,30 @@ function kickTrail(c, f, front) {
   c.restore();
 }
 
+// A short brush stroke behind each advancing fist. The head stays clear
+// of the painted hand, the tail collapses as soon as the arm retracts.
+function punch(c, p, t, x, y, angle) {
+  if(t<=-.18||t>=.20)return;
+  const drive=sat(1+t/.18),fade=sat(1-t/.20);
+  c.save();
+  c.translate(x-63*(1-drive),y);
+  c.rotate(angle);
+  c.globalAlpha*=drive*fade;
+  shard(c,-25,-9,PI+.07,89*fade,4,p[1]);
+  shard(c,-21,-9,PI+.07,66*fade,1.6,p[3]);
+  shard(c,-16,14,PI-.08,67*fade,2.6,p[2]);
+  crescent(c,-4,0,18,-1.25,2.5,3,p[3]);
+  c.restore();
+}
+
 function trail(c, f) {
   if(f.part){
     const part=f.part;
     if(part.leg)return kickTrail(c,f,true);
     if(part.pose==='slam')f={...f,move:'dive',p:f.beat};
-    else if(part.pose==='upper')f={...f,move:'rise',p:f.beat};
+    else if(part.pose==='upper')return;
     else if(part.pose!=='palm'){
-      const phase=sat((f.beat-.23)/.44), alpha=sin(PI*phase);
-      if(alpha<=0)return;
-      const x=part.reach-73*(1-sat(phase*2.3)), y=-part.height;
-      const p=styles[f.id];
-      c.globalAlpha*=alpha;
-      for(let i=-1;i<=1;i++)shard(c,x-10,y+9*i,PI+.13*i,i?48:73,i?3:6,p[i?2:1]);
-      glow(c,x,y,31,24,p[2],.87);
-      crescent(c,x-4,y,22,-1.48,2.96,6,p[3]);
-      return;
+      return punch(c,styles[f.id],f.beat-.44,part.reach,-part.height,part.low?.1:-.08);
     }
   }
   const p = styles[f.id], phase = f.p;
@@ -429,29 +452,24 @@ function trail(c, f) {
     if (ult) shard(c, x, y, 0, 104, 3, p[3]);
     return;
   }
-  const rise = f.move === 'rise', upper = f.combo === 3;
-  const offset = phase - (rise ? .38 : .32);
+  if(f.move==='light'&&(f.combo!==3||f.wasAir))
+    punch(c,p,phase-(f.strike?.start??.32),132,f.wasAir?-61:f.combo===2?-149:-157,f.wasAir?.27:-.08);
+}
+
+function uppercut(c,f){
+  const p=styles[f.id],rise=f.move==='rise';
+  const offset=f.part?f.beat-.44:f.p-(f.strike?.start??.34);
   if (offset < -.14 || offset > .29) return;
   c.globalAlpha *= sat((offset + .14) * 8) * sat((.29 - offset) * 5.35);
   const advance = sat((offset + .14) * 6);
-  if (rise || upper) {
-    const x = rise ? -12 : 12, y = rise ? -144 : f.wasAir ? -56 : -111;
-    const radius = rise ? 135 : 115;
-    const a = 1.19 - 2.15 * advance - max(0, offset) * 1.6;
-    const arc = (rise ? 2.32 : 1.52) * (.48 + .52 * advance);
-    crescent(c, x, y, radius, a, arc, 23, p[1]);
-    crescent(c, x, y, radius + 8, a + .1, arc * .93, 5, p[2]);
-    crescent(c, x, y, radius - 3, a, arc * .78, 8, p[3]);
-    glow(c, x + radius * cos(a), y + radius * sin(a), 33, 33, p[2], .75);
-  } else {
-    const y = f.wasAir ? -61 : f.combo === 2 ? -149 : -157, x = 40 + advance * 102;
-    for (let j = -1; j <= 1; j++) {
-      shard(c, x - 20, y + 13 * j, PI + .10 * j, j ? 49 : 78, j ? 3 : 7, j ? p[2] : p[1]);
-    }
-    glow(c, x, y, 30, 23, p[2], .84);
-    shard(c, x - 9, y, PI, 51, 3, p[3]);
-    crescent(c, x, y, 22, -1.48, 2.96, 6, p[3]);
-  }
+  const x=rise?-12:11, y=rise?-144:-145;
+  const radius=rise?135:111;
+  const a=1.19-2.36*advance-max(0,offset)*1.6;
+  const arc=(rise?2.32:1.65)*(.48+.52*advance);
+  crescent(c,x,y,radius,a,arc,14,p[1]);
+  crescent(c,x,y,radius+8,a+.1,arc*.93,4,p[2]);
+  crescent(c,x,y,radius-3,a,arc*.78,6,p[3]);
+  glow(c,x+radius*cos(a),y+radius*sin(a),29,29,p[2],.65);
 }
 
 function aura(c, f, time) {
@@ -470,6 +488,32 @@ function aura(c, f, time) {
   }
 }
 
+// The lightest hit makes a compact tick. Hard contacts carry a second,
+// broken crescent out in the attack direction.
+function impact(c,e,u){
+  const p=e.palette, v=1-u, hard=e.power>1||e.bonus;
+  const span=e.type==='ko'?136:hard?86:48, width=hard?6:3.4;
+  const radius=span*(.23+.74*sqrt(u));
+  c.rotate(e.angle);
+  glow(c,5,0,span*.78*v,span*.59*v,p[2],.64);
+  for(const a of [0,-.59,.72,-1.49,1.65]){
+    const length=span*(a===0?1.1:.68)*v;
+    const r=radius*u;
+    const x=r*cos(a), y=r*sin(a);
+    shard(c,x,y,a,length,width*v,p[1]);
+    shard(c,x,y,a,length*.88,width*.68*v,p[2]);
+    shard(c,x,y,a,length*.71,width*.35*v,p[3]);
+  }
+  if(hard){
+    c.save();
+    c.scale(.56,1);
+    crescent(c,radius*.26,0,radius,-1.55,2.84,7*v,p[2]);
+    crescent(c,radius*.26,0,radius+6,-1.17,2.15,3*v,p[3]);
+    c.restore();
+  }
+  glow(c,0,0,20*v,17*v,p[3],1);
+}
+
 function burst(c, e) {
   const u = sat(e.age / e.life), v = 1 - u, p = e.palette;
   const r = (32 + 15 * e.power) * (.54 + sqrt(u));
@@ -486,16 +530,8 @@ function burst(c, e) {
       const a=PI+.2+j*.272;
       shard(c,w*.52*cos(a),28*sin(a),a,58*v,5*v,p[1+j%3]);
     }
-  } else if (e.type==='hit'&&e.kicking) {
-    const reach=r*(.7+.4*v);
-    glow(c,0,0,reach*1.5,reach,p[2],.63);
-    glow(c,0,0,31*v,25*v,p[3],1);
-    for (let j=0;j<6;j++){
-      const a=PI*j/3-.48, len=(j%3? .61:1.28)*reach*v;
-      shard(c,0,0,a,len,5*v,p[2]);
-      shard(c,0,0,a,len*.87,2.6*v,p[3]);
-    }
-    crescent(c,0,0,reach,-1.4,2.2,5*v,p[3]);
+  } else if (e.type==='hit'||e.type==='ko') {
+    impact(c,e,u);
   } else if (e.type === 'guard') {
     glow(c, 0, 0, r * .82, r * 1.54, p[1], .86);
     c.scale(.54, 1);
@@ -532,21 +568,39 @@ export class Effects {
     const f = duel.fighters[e.i], type = e.type;
     const dust = type === 'dash' || type === 'land' || type === 'jump';
     if (!dust && !['hit','guard','super','ko'].includes(type) && e.move!=='slam') return;
-    const palette = type === 'guard' ? (e.move === 'parry' ? gold : defend) :
+    if(type==='ko'){
+      // Upgrade the last contact rather than stacking a second explosion.
+      const last=this.flashes.at(-1);
+      if(last?.type==='hit'&&last.i===e.i&&last.age===0){
+        last.type='ko';last.life=.27;last.power=3;last.palette=gold;
+        return;
+      }
+      if(e.move==='time')return;
+    }
+    const palette = type==='ko'||e.bonus==='break'?gold:type === 'guard' ? (e.move === 'parry' ? gold : defend) :
       styles[e.move==='slam'?duel.fighters[1-e.i].id:f.id];
-    const kicking=f.part?.leg||e.move==='heavy'||e.move==='spin'||(e.move==='chase'&&f.count===2);
+    const pose=f.move===e.move?f.part?.pose:null;
+    const face=Math.sign(e.x-f.x)||f.face;
+    const upper=pose==='upper'||e.move==='rise'||(e.move==='light'&&f.combo===3);
+    const angle=upper ? -1.35 : pose==='slam'||e.move==='dive' ? .78 :
+      f.part?.low ? -.23 : pose==='flying'||f.wasAir ? .29 : pose==='high'||pose==='snap' ? -.50 : -.13;
+    // On the painted uppercut, the glove has swept past the contact point.
+    // Carry the spark along the wrist, keeping it within the struck torso.
+    const y=type==='hit'&&upper ? max(e.y-32,duel.fighters[1-e.i].y-200) : e.y;
     if (!dust) this.flashes.push({
-      ...e, palette, kicking, face: f.face, age: 0, life: type === 'super' || type === 'ko' ? .37 : e.power===1?.138:.21
+      ...e, y, palette, angle, face, age: 0, life: type==='super'?.34:type==='ko'?.27:e.power===1?.12:.186
     });
-    const amount = dust ? 9 : kicking ? 9 : 6 + e.power * 4;
+    const hit=type==='hit'||type==='ko';
+    const amount = dust ? 7 : hit?(e.power===1?6:12):6+e.power*3;
     for (let j = 0; j < amount && this.sparks.length < 128; j++) {
-      const angle = dust ? -.14 - random() * 2.86 : TAU * j / amount + random() * .32;
-      const speed = dust ? 90 + random() * 185 : 130 + random() * (365 + e.power * 80);
+      const phi=dust?-.14-random()*2.86:hit?angle+(j%5===4?PI:0)+(random()-.5)*2.62:
+        TAU*j/amount+random()*.32;
+      const speed = dust ? 90 + random() * 185 : 255 + random() * (250 + e.power * 80);
       this.sparks.push({
-        age: 0, life: .18 + random() * .32, dust,
-        x: e.x, y: dust ? f.y - 3 : e.y,
-        vx: speed * cos(angle) - (type === 'dash' ? f.dashDir * 198 : 0),
-        vy: speed * sin(angle) * (dust ? .5 : 1),
+        age: 0, life: hit?.105+e.power*.032+random()*.105:.18 + random() * .21, dust,
+        x: e.x, y: dust ? f.y - 3 : y,
+        vx: speed * cos(phi)*(hit?face:1) - (type === 'dash' ? f.dashDir * 198 : 0),
+        vy: speed * sin(phi) * (dust ? .5 : 1),
         size: dust ? 7 + random() * 17 : 1 + random() * 2,
         color: dust ? (j % 2 ? '#ffdfa9' : '#aa9274') : palette[1 + j % 3]
       });
@@ -579,6 +633,8 @@ export class Effects {
       c.translate(f.x, f.y);
       c.scale(f.face, 1);
       kickTrail(c,f,false);
+      if(f.part?.pose==='upper'||f.move==='rise'||(f.move==='light'&&f.combo===3&&!f.wasAir))
+        uppercut(c,f);
       if (f.action === 'charge' || f.move === 'super' && f.p < .6) aura(c, f, time);
       if(f.move==='chase' && f.p<.28){
         const p=styles[f.id];
@@ -588,11 +644,18 @@ export class Effects {
           shard(c,x,-70+36*cos(j*7),1.93,85+37*sin(j*9),j%3+1,p[1+j%3]);
         }
       }
-      if (f.action === 'dash') {
-        c.scale(f.dashDir * f.face, 1);
+      const dash=f.action==='dash';
+      if (dash || (f.part&&Math.abs(f.vx)>510)) {
+        c.scale((dash?f.dashDir:Math.sign(f.vx)) * f.face, 1);
         const p = styles[f.id];
-        for (let j = 0; j < 9; j++) {
-          shard(c, -68, -12 - j * 17, PI, 98 + sin(j * 7 + f.p * 12) * 70, j % 3 + 1, p[1 + j % 3]);
+        const u=dash?f.p:f.beat;
+        const speed=dash?sin(PI*u):sat(Math.abs(f.vx)/1300);
+        c.globalAlpha*=speed;
+        for (let j = 0; j < 6; j++) {
+          const y=-12-j*(f.part?.low?16:26);
+          const len=50+speed*(66+sin(j*7+u*5)*49);
+          shard(c,-51,y,PI,len,j%3+1,p[1+j%3]);
+          if(j===1||j===4)shard(c,-74,y-6,PI,len*.8,1.6,p[3]);
         }
       }
       c.restore();
@@ -626,7 +689,7 @@ export class Effects {
       }
     }
     for (const o of this.flashes) burst(c, o);
-    for (const o of this.sparks) if (!o.dust) {
+    for (const o of this.sparks) if (!o.dust&&o.age>0) {
       const a = o.age, v = 1 - a / o.life;
       c.globalAlpha = min(1, v * 2);
       shard(c, o.x + o.vx * a, o.y + o.vy * a + 301 * a * a,

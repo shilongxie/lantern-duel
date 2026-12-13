@@ -1,6 +1,7 @@
 // Simulation in world pixels and seconds. No canvas, DOM or system clock dependencies.
-import {kick, opener, spinHits, chaseHits, boots, stepWeight, turnWeight, turnHeight, vaultHeight} from './kicks.js?v=3.3';
-import {forms, directionalMove, arc, ease} from './forms.js?v=3.3';
+import {kick, opener, spinHits, chaseHits, boots, stepWeight, turnWeight, turnHeight, vaultHeight} from './kicks.js?v=3.4';
+import {forms, directionalMove, arc, ease} from './forms.js?v=3.4';
+export const MAX_HP = 200;
 const FLOOR = 530, WALL = 78, WIDTH = 1280, G = 2210;
 const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
 const approach = (v, goal, d) => v + clamp(goal - v, -d, d);
@@ -12,22 +13,22 @@ const kits = [
   { walk: 291, pace: 1.11, power: 1.13, wave: 547, radius: 44, pulses: 1, damage: 15, burst: 2 }
 ];
 const moves = {
-  jab:    { duration: .265, start: .32, damage: 5,  range: 150, push: 84,  stun: .289, power: 1 },
-  cross:  { duration: .285, start: .32, damage: 6,  range: 164, push: 95,  stun: .31, power: 1 },
-  finish: { duration: .404, start: .34, damage: 8,  range: 180, push: 363, stun: .58, power: 2 },
-  heavy:  { duration: .488, start: kick.high, damage: 13, push: 497, stun: .365, power: 2 },
-  vault:  { duration: .576, start: kick.vault, damage: 13, push: 451, stun: .55, power: 2 },
-  rise:   { duration: .555, start: .38, damage: 15, range: 171, push: 369, stun: .62, power: 2 },
-  spin:   { duration: .852, start: kick.first },
-  chase:  { duration: .615, start: .22, range: 189 },
-  dive:   { duration: .428, start: .42, damage: 14, range: 171, push: 340, stun: .39, power: 2 },
-  fire:   { duration: .614, start: .38, power: 2 },
-  super:  { duration: .865, start: .38, power: 3 }
+  jab:    { duration: .210, start: .32, damage: 5,  range: 150, push: 84,  stun: .289, power: 1 },
+  cross:  { duration: .232, start: .32, damage: 6,  range: 164, push: 95,  stun: .31, power: 1 },
+  finish: { duration: .345, start: .34, damage: 8,  range: 180, push: 363, stun: .58, power: 2 },
+  heavy:  { duration: .425, start: kick.high, damage: 13, push: 497, stun: .365, power: 2 },
+  vault:  { duration: .509, start: kick.vault, damage: 13, push: 451, stun: .55, power: 2 },
+  rise:   { duration: .47, start: .38, damage: 15, range: 171, push: 369, stun: .62, power: 2 },
+  spin:   { duration: .748, start: kick.first },
+  chase:  { duration: .54, start: .22, range: 189 },
+  dive:   { duration: .368, start: .42, damage: 14, range: 171, push: 340, stun: .39, power: 2 },
+  fire:   { duration: .52, start: .38, power: 2 },
+  super:  { duration: .77, start: .38, power: 3 }
 };
 const signatures = [
-  { duration: .58, start: .28, range: 165 },
+  { duration: .492, start: .28, range: 165 },
   { duration: .73, start: .64, range: 270 },
-  { duration: .83, start: .50, range: 300 }
+  { duration: .68, start: .50, range: 300 }
 ];
 const attacks = ['light', 'heavy', 'special'];
 const active = f => attacks.includes(f.action);
@@ -39,7 +40,7 @@ const canPursue = (f,b) => launcher(f) && f.confirmed && b.action === 'hit' && !
 
 function fighter(id, i, hp, energy) {
   return {
-    i, id, hp, energy, x: i ? 870 : 410, y: FLOOR, face: i ? -1 : 1, vx: 0, vy: 0,
+    i, id, hp, energy, guard:100, guardDelay:0, x: i ? 870 : 410, y: FLOOR, face: i ? -1 : 1, vx: 0, vy: 0,
     action: 'idle', age: 0, duration: 1, p: 0, move: '', combo: 1, hits: 0,
     keys: {}, axis: 0, directions: [], tapTime: -1, tapDir: 0,
     blockUntil: -1, guardLock: 0, queue: [], hitTimer: 0, chainTime: 0, nextCombo: 1,
@@ -74,11 +75,11 @@ function locomotion(f, action, duration) {
 function gain(f, amount) { f.energy = Math.min(100, f.energy + amount); }
 
 export class Duel {
-  constructor({ player = 0, cpu = 1, level = 1, practice = false, hp = 100, energy = 0, random = Math.random } = {}) {
+  constructor({ player = 0, cpu = 1, level = 1, practice = false, hp = MAX_HP, energy = 0, random = Math.random } = {}) {
     this.practice = practice;
     this.fighters = [
-      fighter(player, 0, clamp(hp, 0, 100), practice ? 100 : clamp(energy, 0, 100)),
-      fighter(cpu, 1, 100, practice ? 100 : 0)
+      fighter(player, 0, clamp(hp, 0, MAX_HP), practice ? 100 : clamp(energy, 0, 100)),
+      fighter(cpu, 1, MAX_HP, practice ? 100 : 0)
     ];
     this.events = [];
     this.shots = [];
@@ -88,73 +89,208 @@ export class Duel {
     this.freeze = 0;
     this.ai = { level: clamp(level, 1, 3), wait: .46, keys: {}, random };
   }
-  emit(type, f, power = 1, move = f.move || f.action, x = f.x, y = f.y - 110) {
-    this.events.push({ type, i: f.i, x, y, power, move });
+  emit(type, f, power = 1, move = f.move || f.action, x = f.x, y = f.y - 110, bonus) {
+    this.events.push({ type, i: f.i, x, y, power, move, bonus });
   }
 
   // The AI makes short commitments and uses the exact same controls as the player.
-  think(dt) {
-    if (this.practice) return {};
-    const ai = this.ai, level = ai.level, rng = ai.random;
-    const [a, b] = this.fighters;
-    if (ai.sequence?.length) return ai.sequence.shift();
-    ai.wait -= dt;
-    if (ai.wait > 0) {
-      const { left, right, down } = ai.keys;
-      return { left, right, down };
+  think(dt, sparring = false) {
+    if (this.practice && !sparring) return {};
+    const ai = this.ai, level = Math.round(ai.level), rng = ai.random;
+    const [player, b] = this.fighters;
+    const lag = [0,.20,.14,.10][level], now = this.clock;
+    // Observe only poses and objects already visible on screen. Store copies,
+    // so the player's current inputs, queued moves and hitboxes stay private.
+    if (!ai.frames) {
+      ai.frames = [];
+      ai.wait = lag + .04;
+      ai.repeats = ai.upperCount = 0;
+      ai.upperAt = ai.sweepAt = -Infinity;
+      ai.nextWave = ai.nextBreather = ai.nextGuard = ai.nextSuper = ai.nextBurst = 0;
     }
-    const d = Math.abs(a.x - b.x), forward = a.x < b.x ? 'left' : 'right';
-    const back = forward === 'left' ? 'right' : 'left';
-    const act = (keys, delay = 0) => {
-      ai.wait = delay || (.355 - level * .068) * (.8 + rng() * .56);
-      return ai.keys = keys;
-    };
-    const roll=(code,button)=>{
-      // The opponent enters the same sequence of directions as a player.
-      const frames=[{}];
-      for(const d of code){
-        const dir=d==='2'?'down':d==='6'?forward:back;
-        frames.push({[dir]:true},{[dir]:true});
+    ai.frames.push({
+      time: now, x: player.x, y: player.y, vx: player.vx, action: player.action,
+      move: player.move, age: player.age, duration: player.duration, hits: player.hits,
+      shots: this.shots.filter(s=>s.i===0).map(s=>({x:s.x,vx:s.vx,r:s.r}))
+    });
+    while (ai.frames.length>1 && ai.frames[1].time<=now-lag) ai.frames.shift();
+    const a = ai.frames[0], elapsed = now-a.time;
+    if (elapsed+1e-8<lag) return {};
+    if (a.move && (a.move!==ai.lastPose || a.age<ai.lastAge)) {
+      ai.repeats = ai.lastAttack===a.move && now-ai.lastSeen<1.7 ? Math.min(4,ai.repeats+1) : 0;
+      if (a.move==='reap' || a.move==='spring') ai.sweepAt=now;
+      if (a.move==='rise') {
+        ai.upperCount = now-ai.upperAt<2.2 ? ai.upperCount+1 : 1;
+        ai.upperAt = now;
       }
-      frames.at(-1)[button]=true;
-      ai.sequence=frames;
-      return act({},.48);
+      ai.lastAttack = a.move;
+      ai.lastSeen = now;
+    }
+    ai.lastPose = a.move;
+    ai.lastAge = a.age;
+    const spam = ai.repeats>=2 && now-ai.lastSeen<1.45;
+    const expectsRise = now-ai.upperAt<1.8 && ai.upperCount>=2;
+    const predicted = a.x + clamp(a.vx*elapsed,-64,64);
+    const d = Math.abs(predicted-b.x);
+    const forward = b.face===1?'right':'left', back = b.face===1?'left':'right';
+    const act = (keys, delay = lag*.6) => {
+      ai.wait = delay;
+      ai.keys = {};
+      // Hold movement, but tap each attack and jump only once.
+      for (const dir of ['left','right','down']) if(keys[dir]) ai.keys[dir]=true;
+      return keys;
     };
-    if (b.action === 'hit' || b.action === 'parry') return act({}, .09);
-    if (canPursue(b,a) && level > 1 && rng() < level * .15) return act({ heavy:true }, .32);
-    if (!grounded(b) && !active(b)) {
-      if (b.vy > 0 && d < 201) return act({ heavy: true, [forward]: true }, .21);
-      return act({ [forward]: true }, .10);
+    const guard = time => act({[back]:true,down:true},time);
+    const roll = (code,button) => {
+      ai.sequence = [];
+      for (const digit of code) {
+        const dir = digit==='2'?'down':digit==='6'?forward:back;
+        ai.sequence.push({[dir]:true},{[dir]:true});
+      }
+      ai.sequence.at(-1)[button]=true;
+      return act({},lag);
+    };
+    const jump = () => act({up:true,[forward]:true},.22);
+    if (b.action==='hit' || b.guardLock>0) {
+      ai.sequence = null;
+      ai.followed = false;
+      const lock = b.guardLock || (b.duration-b.age);
+      // Spend half a gauge when cornered or caught in a long string. Decide
+      // once per opening rather than rerolling a chance on every frame.
+      if (level>1 && d<230 && now>=ai.nextBurst && this.canEscape(b) &&
+          (a.hits>=2 || (b.guardLock>0 && spam && a.move))) {
+        ai.nextBurst = now+1.05;
+        const danger = (spam ? .18 : 0)+(b.hp<55 ? .18 : 0)+(a.hits>=3 ? .16 : 0);
+        if (rng() < (level===3 ? .37 : .17)+danger) {
+          ai.nextBurst = now+4;
+          return act({[back]:true,power:true},.18);
+        }
+      }
+      if (lock>lag*.65) return act({},0);
+      // Buffer a response near the end of stun. Multi-hit pressure beats
+      // reckless reversals, while backing off can bait a missed uppercut.
+      if (ai.wait>0) { ai.wait-=dt; return ai.keys; }
+      if (now-ai.sweepAt<1.45 && d<320 && rng()<.25*level+.02) return guard(lock+.21);
+      if (expectsRise && !grounded(b) && rng()<.43+.18*level) return guard(.24);
+      if (a.move==='rise' && a.age+elapsed<a.duration*.66) return guard(.14);
+      if (d<225 && (b.action==='parry' || rng() < .08*level + (spam ? .26 : 0))) {
+        if (d<193 && (spam || rng()<.5)) return act({up:true,light:true},.14);
+        return act(d<160?{light:true}:{[forward]:true,quick:true},.14);
+      }
+      return rng()<.38+.16*level ? guard(lock+.07) : act({},lock+.08);
     }
-    if (b.energy >= 100 && rng() < .18 * level) return roll('2626','power');
-    const threat = this.shots.find(s => s.i === 0 && Math.abs(s.x - b.x) < 526 && (b.x - s.x) * s.vx > 0);
-    if (threat && rng() < .2 + .25 * level) {
-      const step = Math.abs(threat.x - b.x);
-      if (step > 274 && rng() < .33 + level * .2) return act({ up: true, [forward]: true }, .42);
-      if (step < 319) return act({ [back]: true, down: true }, Math.min(.5, step / Math.abs(threat.vx) + .09));
-      return act({ [forward]: true }, .075);
+    if (ai.sequence?.length) return ai.sequence.shift();
+    // On contact use the same normal-cancel and pursuit windows as the player.
+    if (!b.confirmed) {
+      ai.confirmAt = null;
+      ai.followed = false;
     }
-    if (d < 252 && active(a) && rng() < .135 * level) return act({ [back]: true }, .26);
-    if (b.action === 'light' && b.landed && b.combo < 3 && rng() < .24 + level * .2)
-      return act({ light: true }, .16);
-    if (active(b) && b.p < .76) return act({}, .074);
-    if (d < 202 && a.y < FLOOR - 60 && rng() < .2 * level) return roll('24','light');
-    if (rng() < .407 - level * .119) return act({}, .25 + rng() * .275);
-    if (grounded(b) && d < (b.id === 1 ? 195 : 298) && rng() < .04 + .031 * level)
-      return roll('26','heavy');
-    if (d > 205) {
-      if (d < 316 && rng() < .07 * level) return act({ [forward]:true, heavy:true }, .55);
-      if (d > 350 && rng() < .12 + level * .055) return roll('26','light');
-      if (d < 539 && rng() < .055 * level) return act({ [forward]: true, up: true }, .32);
-      return act({ [forward]: true }, Math.min(.43, (d - 135) / kits[b.id].walk));
+    if (active(b)) {
+      if (!b.confirmed || b.wasAir || b.pursue) return act({},[0,.205,.105,.041][level]);
+      ai.confirmAt ??= now + lag*.55;
+      if (now<ai.confirmAt || ai.followed) return act({},[0,.16,.078,.033][level]);
+      ai.followed = true;
+      if (rng()<.13+.27*level) {
+        if (launcher(b)) return act({heavy:true});
+        if (b.action==='light') return act({light:true});
+        if (b.move==='quick') return act({power:true});
+        if (b.move==='heavy' && b.vault) return act({heavy:true});
+      }
+      return {};
     }
-    const n = rng();
-    if (n < .13) return act({ [back]: true }, .21);
-    if (n < .24 && grounded(b)) return roll('26','light');
-    if (n < .34) return act({ quick:true });
-    if (n < .43) return act({ power:true });
-    if (n < .58 || d > 169) return act({ heavy: true });
-    return act({ light: true });
+    ai.followed = false;
+    ai.wait -= dt;
+    if (ai.wait>0) return ai.keys;
+    if (!grounded(b)) {
+      if (b.vy>0 && expectsRise && d<244) return guard(.2);
+      if (b.vy>-140 && d<242)
+        return act(b.vy<220 && d>145 ? {down:true,power:true} : {heavy:true});
+      return act({[forward]:true},.05);
+    }
+    if (b.action==='land' && expectsRise && d<240 && now>=ai.nextGuard) {
+      ai.nextGuard=now+.42;
+      return guard(.2);
+    }
+    if (a.action==='hit' && a.y>FLOOR-28 && a.duration>.32 && level<3 && now>=ai.nextBreather &&
+        rng()<(level===1 ? .62 : .20)) {
+      ai.nextBreather=now+1.4;
+      return act({},level===1 ? .25 : .10);
+    }
+    const attack = active(a);
+    const left = a.duration-a.age-elapsed;
+    const recovering = attack && left<.18;
+    const wave = ['fire','super','retreat','float'].includes(a.move);
+    const threat = a.shots.find(s=>(b.x-s.x)*s.vx>0 &&
+      Math.abs(b.x-s.x)-s.r < (elapsed+.38)*Math.abs(s.vx)+50);
+    if (threat || (wave && !recovering && d<470)) {
+      const eta = threat ? (Math.abs(b.x-threat.x)-threat.r-38)/Math.abs(threat.vx)-elapsed : .31;
+      if (rng()<.4+.19*level+(spam ? .13 : 0)) {
+        if (d>290 && eta>.14 && rng()<.23+.14*level) return jump();
+        return guard(clamp(eta+.13,.1,.38));
+      }
+    }
+    const opening = recovering || a.action==='hit' || a.action==='charge';
+    if (spam && d<330 && ['reap','spring','sweep'].includes(a.move) && left>.21 &&
+        rng()<.19*level+.09) return guard(Math.min(.33,left-.1));
+    // Back + jab sends a retreating wave to keep a repeated launcher out.
+    // At close range, block the rising strike and kick into the landing.
+    if (a.move==='rise' && d<278 && left>.14 && rng()<.42+.17*level)
+      return guard(clamp(left-.13,.115,.27));
+    if (expectsRise && rng()<.12+.27*level) {
+      if (d>215 && d<460 && now>=ai.nextWave) {
+        ai.nextWave=now+1.04;
+        return act({[back]:true,light:true});
+      }
+      if (d<239 && a.action==='walk' && now>=ai.nextGuard) {
+        ai.nextGuard=now+.33;
+        return guard(.24);
+      }
+      if (d<280 && (a.action==='fall' || recovering))
+        return act({[forward]:true,quick:true});
+    }
+    const antiAir = a.move!=='rise' && a.y<FLOOR-50 && !opening && d<217;
+    if (antiAir && rng()<.12+.19*level) return act({up:true,light:true});
+    if (d<365 && attack && !wave && !recovering && now>=ai.nextGuard &&
+        rng()<.12+.21*level+(spam ? .24 : 0)) {
+      ai.nextGuard=now+.30;
+      if (b.id===1 && d<245 && left>.38 && rng()<.27) return roll('26','heavy');
+      return guard(clamp(left-.13,.105,.275));
+    }
+    if (b.energy>=100 && now>=ai.nextSuper && d<640 && a.y>380 &&
+        rng()<(opening ? .63 : .1*level)) {
+      ai.nextSuper=now+3;
+      return roll('2626','power');
+    }
+    const n=rng();
+    if (d>342) {
+      if (d<525 && n<.12) return jump();
+      if (now>=ai.nextWave && n<(b.id===0 ? .30 : .48)) {
+        ai.nextWave=now+1.5;
+        return roll('26','light');
+      }
+      return act({[forward]:true},clamp((d-292)/kits[b.id].walk,.06,.19));
+    }
+    if (!opening && n<[0,.39,.21,.065][level]) return act({},lag);
+    // Feiling closes distance rapidly. Canglan draws out and counters attacks.
+    // Jingxue controls the middle distance with sweeping kicks and stomps.
+    if (d>236) {
+      if (b.id===0 && n<.37) return roll('26','heavy');
+      if (b.id===2 && d<290 && n<.3) return roll('26','heavy');
+      if (b.id===1 && !opening && n<.2) return guard(.12);
+      if (n<.44) return act({[forward]:true,down:true,quick:true});
+      if (n<.69) return act({[forward]:true,power:true});
+      if (n<.88) return act({[forward]:true,up:true,quick:true});
+      return act({[forward]:true,down:true,heavy:true});
+    }
+    if (spam && d<190 && n<.14*level+.1) return act({up:true,light:true});
+    if (!opening && b.id===1 && n<.24) return roll('26','heavy');
+    if (a.action==='crouch' || n<.27) return act({down:true,power:true});
+    if (d<163 && n<.65) return act({light:true});
+    if (d<191 && n<.68) return act({quick:true});
+    if (d<202 && n<.76) return act({up:true,light:true});
+    if (n<.82) return act({[forward]:true,quick:true});
+    if (n<.92) return act({heavy:true});
+    return act({[forward]:true,heavy:true});
   }
 
   // Store direction changes relative to the current facing. A diagonal can
@@ -207,7 +343,10 @@ export class Duel {
       const chord=k.light&&k.quick&&(!prev.light||!prev.quick);
       const merge=chord && active(f) && f.age<=.075 && !f.landed && !f.count &&
         (f.action!=='special'||f.part||f.move==='rise');
-      if(merge){
+      if(button===2 && x<0 && !y && this.canEscape(f)){
+        f.queue.length=0;
+        move='escape';
+      }else if(merge){
         pose(f,grounded(f)?'idle':'jump');
         f.vx=0;
         move=x||y?directionalMove(x,y,2):'pair';
@@ -241,6 +380,31 @@ export class Duel {
     f.axis = axis;
     f.keys = { ...k };
     f.queue = f.queue.filter(entry => entry.until >= now);
+  }
+
+  canEscape(f){
+    const other=this.fighters[1-f.i];
+    return grounded(f) && !f.invulnerable && f.energy>=50 && Math.abs(other.x-f.x)<255 &&
+      (f.guardLock>0 || (f.action==='hit' && f.p<1 && other.hits>=2));
+  }
+
+  // A defensive burst buys space, never damage. Resolve before hit stun,
+  // including inputs buffered during a freeze. Both sides pay the same cost.
+  escape(f,b){
+    const sign=Math.sign(b.x-f.x)||f.face;
+    f.queue.length=b.queue.length=0;
+    f.chainTime=b.chainTime=0;
+    pose(f,'parry',.18);
+    f.energy-=50;
+    f.guardLock=.18;
+    f.invulnerable=.25;
+    f.vx=-sign*350;
+    pose(b,'hit',.26);
+    b.hits=b.guardLock=0;
+    b.vx=sign*810;
+    b.vy=grounded(b)?-187:Math.max(b.vy,0);
+    this.freeze=.062;
+    this.emit('guard',b,2,'parry',f.x+sign*48,f.y-114,'escape');
   }
 
   begin(f, move) {
@@ -310,7 +474,7 @@ export class Duel {
       gain(f,1);
       this.emit('swing',f,move==='power'||move==='airPower'?2:1,move);
     } else if (f.action === 'special') {
-      if (move === 'rise') f.invulnerable = .138;
+      if (move === 'rise') f.invulnerable = auto ? 0 : .10;
       if (move === 'dive') {
         f.vy = Math.min(f.vy * .22, -85);
         f.vx = f.face * 368;
@@ -330,7 +494,10 @@ export class Duel {
     const parts=f.strike.parts;
     let index=0, age=f.p*f.strike.duration;
     while(index<parts.length-1 && age>=parts[index].time)age-=parts[index++].time;
-    const part=parts[index], t=Math.min(1,age/part.time);
+    const part=parts[index], phase=Math.min(1,age/part.time);
+    // Reach the authored contact drawing faster, and keep recovery explicit.
+    // Travel, hit boxes, trails and the animation share this local clock.
+    const t=part.pose==='palm'?phase:phase<.38?phase*.44/.38:.44+(phase-.38)*.56/.62;
     if(f.partIndex!==index){
       f.part=part;
       f.partIndex=index;
@@ -358,14 +525,24 @@ export class Duel {
     f.spent=true;
     const end=f.partIndex===f.strike.parts.length-1;
     const floorHit=part.pose==='sweep'||part.pose==='slam';
+    // A normal kick must recover later than its own hit stun. Leave enough
+    // time to link a different, heavier follow-up on a confirmed hit.
+    const lightStun=Math.min(.205,part.time*kits[f.id].pace-.02);
+    const stun=!end ? .52 : floorHit ? .43 : part.damage<8 ? lightStun : .285;
     const power=end&&part.damage>=8?2:1;
     this.contact(f,b,f.move,Math.round(part.damage*kits[f.id].power),power,
-      end?(floorHit?318:power===2?462:185):123,end?(floorHit?.55:.34):.605,
+      end?(floorHit?318:power===2?462:185):123,stun,
       clamp(y,opponentTop(b)+8,b.y-12),f.face);
   }
 
   control(f, other, dt) {
     const kit = kits[f.id], floor = grounded(f);
+    if(f.queue[0]?.move==='escape'){
+      f.queue.shift();
+      if(this.canEscape(f))return this.escape(f,other);
+    }
+    f.guardDelay=Math.max(0,f.guardDelay-dt);
+    if(!f.guardDelay)f.guard=Math.min(100,f.guard+dt*24);
     f.age += dt;
     f.p = Math.min(1, f.age / f.duration);
     f.guardLock = Math.max(0, f.guardLock - dt);
@@ -386,7 +563,7 @@ export class Duel {
       return;
     }
     // Tap down + kick to sweep. Keep it held through the crouch to charge.
-    if(f.move==='sweep' && f.age>=.166 && !f.spent && f.keys.heavy && f.keys.down && !f.axis && f.p<.44){
+    if(f.move==='sweep' && f.age>=.133 && !f.spent && f.keys.heavy && f.keys.down && !f.axis && f.p<.44){
       pose(f,'idle');
       f.vx=0;
     }
@@ -402,7 +579,7 @@ export class Duel {
       const cancel = f.landed && (
         (f.action === 'light' && f.p >= .50 && (f.combo < 3 || pending === 'super')) ||
         (f.action === 'heavy' && f.p >= .54 && ['rise','fire','super','unique','spin'].includes(pending)) ||
-        (f.move==='quick' && f.p>=.52 && ['power','heavy','spin','unique','rise','fire'].includes(pending)) ||
+        ((f.move==='quick'||f.move==='stepKick') && f.p>=.46 && ['power','heavy','spin','unique','rise','fire'].includes(pending)) ||
         (f.move==='power' && f.p>=.56 && ['unique','rise','fire'].includes(pending)) ||
         (f.action === 'special' && f.p >= .58 && pending === 'super')
       );
@@ -444,11 +621,11 @@ export class Duel {
           if (floor) f.vx = approach(f.vx,0,dt*2540);
         } else if (!f.wasAir && floor) {
           const advancing = f.p < f.strike.start;
-          f.vx = advancing ? f.face * ({ light: 242, rise: 228 }[f.move] || 0) : 0;
+          f.vx = advancing ? f.face * ({ light: 318, rise: 280 }[f.move] || 0) : 0;
           if (advancing && f.followKick && f.move==='rise' && (other.x-f.x)*f.face>142)
-            f.vx=f.face*505;
+            f.vx=f.face*735;
           if (f.move === 'unique' && f.id === 0 && Math.abs(other.x - f.x) > 108)
-            f.vx = f.face * (advancing ? 1040 : f.p < .62 ? 215 : 0);
+            f.vx = f.face * (advancing ? 1290 : f.p < .62 ? 258 : 0);
         }
         return;
       }
@@ -461,9 +638,9 @@ export class Duel {
       if (!floor && !jumpInput && !['light','heavy','dive'].includes(cmd)) break;
       if (!floor && cmd==='heavy' && f.vy>0) {
         // If we would touch down before extension, buffer a grounded kick.
-        // Include this step and the semi-implicit gravity term from physics().
+        // Include the current step and leave two frames for the foot to extend.
         const windup = moves.heavy.duration*kit.pace*kick.high;
-        const t = (Math.ceil(windup/dt)+1)*dt;
+        const t = (Math.ceil(windup/dt)+3)*dt;
         if (f.y+f.vy*t+G*t*(t+dt)/2>=FLOOR) {
           f.queue[0].until = Math.max(f.queue[0].until,this.clock+t);
           break;
@@ -590,7 +767,7 @@ export class Duel {
     const windows = chase ? chaseHits : spinHits;
     const index = f.count;
     if (index >= windows.length || f.p < windows[index]) return;
-    if (f.p > windows[index] + .095) { f.count++; return; }
+    if (f.p > windows[index] + (chase?.095:.075)) { f.count++; return; }
     const dx = (b.x - f.x) * f.face;
     const reach = chase ? f.strike.range : (index?boots[f.id].turnX:boots[f.id].vaultX)+48;
     const bootY = f.y - (index ? boots[f.id].turn : boots[f.id].vault);
@@ -623,7 +800,7 @@ export class Duel {
     const guardReach = f.move==='heavy' && b.action==='guard' ? 12 : 0;
     if (dx < -15 || dx > reach + guardReach) return;
     const y = f.y - (f.move === 'heavy' ? boots[f.id][f.wasAir?'flying':f.vault?'vault':'high'] :
-      f.move === 'dive' ? 32 : f.wasAir ? 62 : 120);
+      f.move === 'dive' ? 32 : f.wasAir ? 62 : f.move==='light' ? [0,159,150,170][f.combo] : 120);
     const top = opponentTop(b);
     if (rise ? y+50<top || y-137>b.y-12 : !inKickArc(b,y)) return;
     const impact = clamp(y, top + 9, b.y - 32);
@@ -679,8 +856,16 @@ export class Duel {
       f.nextCombo = f.combo % 3 + 1;
       f.chainTime = .4;
     }
-    if (guarded) {
-      const parry = this.clock <= b.blockUntil;
+    // Well-timed guards restore posture. Holding back indefinitely breaks
+    // against sustained pressure, even at full health.
+    const parry=guarded && this.clock<=b.blockUntil;
+    if(guarded){
+      const cost=power===3?19:power===2?33:16;
+      b.guard=parry?Math.min(100,b.guard+24):Math.max(0,b.guard-cost);
+      b.guardDelay=1.4;
+    }
+    const broken=guarded && b.guard===0;
+    if (guarded && !broken) {
       pose(b, parry ? 'parry' : 'guard', parry ? .112 : .169);
       b.guardLock = b.duration;
       b.vx = sign * (parry ? 48 : 192);
@@ -696,6 +881,12 @@ export class Duel {
       this.emit('guard', f, power, parry ? 'parry' : move, x, y);
       return true;
     }
+    const clash=melee && active(b) && !b.landed;
+    const bonus=broken?'break':clash?(b.p<.45?'counter':'punish'):undefined;
+    if(broken){
+      b.guard=60;
+      stun=Math.max(stun,.47);
+    }
     if (f.move === move) f.confirmed = true;
     const chain = b.action === 'hit' && b.p < 1;
     f.hits = chain ? f.hits + 1 : 1;
@@ -703,7 +894,8 @@ export class Duel {
     b.hits = 0;
     b.chainTime = 0;
     b.guardLock = 0;
-    const scaled = Math.max(1, Math.round(damage * (move === 'super' ? 1 : Math.max(.65, 1 - .055 * (f.hits - 1)))));
+    const rate=move==='super'?1:Math.max(.42,1-.08*(f.hits-1));
+    const scaled=Math.max(1,Math.round(damage*rate*(bonus?1.2:1)));
     b.hp = Math.max(this.practice ? 1 : 0, b.hp - scaled);
     gain(b, 4 + scaled * .78);
     if (power < 3) gain(f, move === 'fire' ? 5 : 8);
@@ -722,8 +914,16 @@ export class Duel {
     }
     else if (push > 400) b.vy = -237;
     else if (!grounded(b)) b.vy = Math.min(b.vy, -92);
-    this.freeze = Math.max(this.freeze, power === 1 || (power === 3 && push < 200) ? .016 : .042);
-    this.emit('hit', f, power, move, x, y);
+    // The final blow of a long string forces a reset. Don't interrupt a
+    // scripted sequence halfway through or let a corner trap become infinite.
+    if(f.hits>=6 && !b.reeling && move!=='super' && !launcher(f)){
+      b.invulnerable=Math.max(b.invulnerable,stun+.095);
+      b.vx=sign*Math.max(485,push);
+    }
+    const lightImpact=power===1 || (power===3 && push<200);
+    const stop=bonus ? .067 : lightImpact ? .016 : (power===3 || b.slam) ? .061 : .048;
+    this.freeze=Math.max(this.freeze,stop);
+    this.emit('hit',f,power,move,x,y,bonus);
     return true;
   }
 
@@ -753,12 +953,17 @@ export class Duel {
     this.physics(a, dt);
     this.physics(b, dt);
     this.separate();
-    this.strike(a, b);
-    this.strike(b, a);
+    // Alternate priority after a clash so neither side wins every trade.
+    const first=this.priority??0;
+    const attacksTogether=active(a)&&active(b);
+    this.strike(this.fighters[first],this.fighters[1-first]);
+    this.strike(this.fighters[1-first],this.fighters[first]);
+    if(attacksTogether && this.freeze>0)this.priority=1-first;
     this.projectiles(dt);
     if (this.practice) {
       a.energy = b.energy = 100;
-      if (a.hitTimer < -.58) b.hp = 100;
+      if (a.hitTimer < -.58) b.hp = MAX_HP;
+      if (b.hitTimer < -.58) a.hp = MAX_HP;
       return;
     }
     if (a.hp > 0 && b.hp > 0 && this.time > 1e-7) return;

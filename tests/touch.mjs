@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const {chromium}=process.env.PLAYWRIGHT_PATH
   ? createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH)
   : await import('playwright');
-const url=new URL(process.argv[2]||'http://127.0.0.1:8789/?v=3.3');
+const url=new URL(process.argv[2]||'http://127.0.0.1:8789/?v=3.4');
 url.searchParams.set('practice','moves');
 const buttons=['light','quick','power','heavy'];
 // Number-pad directions as seen by the player on the left (5 is neutral).
@@ -39,7 +39,7 @@ try {
   const stick=await locate('#stick',1);
   const keys=await Promise.all(buttons.map((k,i)=>locate('[data-key="'+k+'"]',i+2)));
   await page.evaluate(async()=>{
-    const {Duel}=await import('./engine.js?v=3.3');
+    const {Duel}=await import('./engine.js?v=3.4');
     const {begin,read}=Duel.prototype;
     window.started=[];
     Duel.prototype.begin=function(f,move){

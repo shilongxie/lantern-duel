@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Duel} from '../engine.js';
+import {Duel,MAX_HP} from '../engine.js';
 import {directionalMove, directionRows, forms} from '../forms.js';
 import {frameFor, DIRECTION_START, DIRECTION_COUNT} from '../cels.js';
 
@@ -74,13 +74,13 @@ test('a sweep only hits near the floor and the crouching punch ducks a high kick
   d.think=()=>({up:true});
   step(d,{down:true,heavy:true});
   for(let n=0;n<45;n++)step(d);
-  assert.equal(b.hp,100);
+  assert.equal(b.hp,MAX_HP);
   const duck=new Duel({player:1,cpu:0});
   duck.fighters[1].x=duck.fighters[0].x+180;
   duck.think=()=>({right:true,heavy:true});
   step(duck,{down:true,light:true});
   for(let n=0;n<45;n++)step(duck);
-  assert.equal(duck.fighters[0].hp,100);
+  assert.equal(duck.fighters[0].hp,MAX_HP);
 });
 
 test('interrupting a scripted ascent cannot throw the character offscreen',()=>{

@@ -1,6 +1,6 @@
 // Every key is a complete painting. Timing follows the simulation, including
 // hit stop. Use shared hand-off cels at the boundaries between linked punches.
-import {kick,opener} from './kicks.js?v=3.3';
+import {kick,opener} from './kicks.js?v=3.4';
 export const MOTION_START=84;
 export const MOTION_COUNT=112;
 export const VAULT_START=MOTION_START+MOTION_COUNT;
@@ -10,8 +10,8 @@ export const DIRECTION_COUNT=32;
 // The backflip needs more drawings around the inversion. All three sequences
 // land on the same simulation beats for the short and the linked versions.
 const vaultTimes=[
-  [0,.033,.067,.101,.135,.168,.201,.235,.27,.305,.34,.375,
-   kick.vault,.479,.516,.55,.586,.62,.654,.69,.725,.757,kick.touchdown,.852,.926],
+  [0,.036,.072,.108,.144,.18,.216,.252,.288,.324,.36,.396,
+   kick.vault,.462,.499,.535,.57,.605,.643,.68,.716,.752,kick.touchdown,.846,.926],
   [0,.054,.111,.168,.22,.27,.32,.365,
    kick.vault,.502,.568,.626,.695,kick.touchdown,.851,.926]
 ];
@@ -75,11 +75,11 @@ const frameIn=(track,p)=>{
 // Canglan turns the heel back through the lower diagonal before folding.
 function highFrame(f,p){
   const at=kick.high;
-  if(f.id===2 && p>=at-.05 && p<.67){
+  if(f.id===2 && p>=at-.05 && p<.63){
     const t=(p-at)/.21;
     return high(t<0?6:t<.27?7:t<.49?8:t<.7?9:t<.85?8:10);
   }
-  if(f.id===1 && p>=.626 && p<.706)return high(p<.665?8:7);
+  if(f.id===1 && p>=.60 && p<.624)return high(8);
   return frameIn(tracks.kick,p);
 }
 

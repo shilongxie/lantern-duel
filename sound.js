@@ -29,13 +29,13 @@ export class AudioDirector {
     if (!Context) return;
     try {
       if (!this.ctx) {
-        const c = this.ctx = new Context();
+        const c = this.ctx = new Context({latencyHint:'interactive'});
         const limiter = c.createDynamicsCompressor();
         limiter.threshold.value = -14;
         limiter.knee.value = 8;
         limiter.ratio.value = 5;
         limiter.attack.value = .003;
-        limiter.release.value = .16;
+        limiter.release.value = .093;
         limiter.connect(c.destination);
         this.out = c.createGain();
         this.out.gain.value = this.enabled ? .74 : 0;
@@ -188,7 +188,7 @@ export class AudioDirector {
   play(name, power = 1, pan = 0) {
     if (!this.ctx || !this.enabled || this.mode === 'pause' && name !== 'tap') return;
     const t = this.ctx.currentTime, p = clamp(power, 1, 3), side = clamp(pan, -1, 1) * .62;
-    if (t - this.last[name] < (name === 'charge' ? .35 : .04)) return;
+    if (t - this.last[name] < (name === 'charge' ? .35 : name==='hit' ? .02 : .04)) return;
     this.last[name] = t;
     const tone = (a, b, d, v, delay = 0, type = 'sine') =>
       this._tone(this.out, t + delay, a, b, d, v, type, side);
@@ -207,30 +207,33 @@ export class AudioDirector {
         notes([62, 69], .04, .094);
         break;
       case 'hit': {
-        const r = .92 + Math.random() * .16;
-        tone(197 * r, 74 - p * 9, .205 + .055 * p, .21 + .045 * p);
-        tone(405 * r, 125, .116, .14, .006, 'triangle');
-        air(2350 * r, 310, .125 + .04 * p, .23 + .055 * p);
-        if (p > 1) tone(111, 45, .35, .10, .051);
+        // A short crack leads the descending body tone. Keep a midrange
+        // knock as well as the low end so even phone speakers carry weight.
+        const r = .94 + Math.random() * .12, hard=p>1;
+        air(4400*r,1250,hard?.085:.055,hard?.49:.36,.001);
+        this._tone(this.out,t,hard?282*r:397*r,hard?88:133,hard?.185:.117,
+          hard?.31:.23,'triangle',side,.0015);
+        this._tone(this.out,t,hard?158:191,hard?52:81,hard?.282:.166,
+          hard?.36:.20,'sine',side,.003);
+        if(hard)this._air(this.out,t+.007,1280*r,250,.173,.37,side,.002);
         break;
       }
       case 'guard':
-        air(2770, 645, .17, .21);
-        tone(931, 836, .26, .075);
-        tone(1460, 1395, .22, .036);
+        air(3270, 645, .102, .32,.001);
+        tone(931, 836, .20, .09);
+        tone(1460, 1395, .19, .046);
         tone(206, 80, .18, .13);
         break;
-      case 'dash': air(390, 2140, .34, .21, .064); break;
+      case 'dash': air(620, 2480, .21, .23, .027); break;
       case 'jump': air(330, 1040, .29, .125, .037); break;
       case 'land':
         tone(132, 66, .21, .117);
         air(691, 215, .19, .125);
         break;
-      case 'swing': air(1370 + Math.random() * 360, 290, .167 + p * .036, .15, .031); break;
+      case 'swing': air(1710 + Math.random() * 420, 290, .12 + p * .034, .18, .016); break;
       case 'skill':
-        air(320, 2330, .44, .27, .079);
-        tone(137, 410, .29, .083, .025, 'triangle');
-        tone(221, 62, .37, .155, .107);
+        air(460, 2400, .29, .235, .038);
+        tone(137, 410, .21, .072, .009, 'triangle');
         break;
       case 'charge':
         air(210, 1250, .53, .16, .16);
@@ -242,9 +245,9 @@ export class AudioDirector {
         tone(177, 41, .8, .31, .19);
         break;
       case 'ko':
-        tone(158, 38, .89, .32);
-        tone(284, 49, .79, .13, .078, 'triangle');
-        air(1500, 137, .62, .22);
+        tone(129, 38, .76, .30);
+        tone(210, 49, .65, .15, .058, 'triangle');
+        air(1500, 137, .41, .25,.007);
         break;
       case 'win': notes([62, 66, 69, 74, 76, 81, 74], .132, .122); break;
       case 'lose': notes([69, 66, 62, 57, 50], .23, .105); break;

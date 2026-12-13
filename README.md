@@ -1,8 +1,25 @@
 # 灯影决
 
-[直接练招](https://shilongxie.github.io/lantern-duel/?v=3.3&practice=moves)　·　[三人接力对战](https://shilongxie.github.io/lantern-duel/?v=3.3)　·　[四键和搓招演示，15.5 秒](https://shilongxie.github.io/lantern-duel/preview/directions.mp4?v=3.3)
+[进入游戏](https://shilongxie.github.io/lantern-duel/?v=3.4)　·　[宗师守擂实战，有声](https://shilongxie.github.io/lantern-duel/preview/arena.mp4?v=3.4)　·　[直接练招](https://shilongxie.github.io/lantern-duel/?v=3.4&practice=moves)　·　[四键和搓招演示](https://shilongxie.github.io/lantern-duel/preview/directions.mp4?v=3.3)
 
 横屏武侠格斗游戏，支持手机触控、键盘和标准手柄。场景、角色设计、动作、特效和音乐均为本项目制作。
+
+## 挑战擂台
+
+在选人页右上角切换「新手」「高手」「宗师」。默认高手，浏览器会保存选择。电脑会观察动作、应对重复出招，防住攻击后会寻找反击机会。三位侠客的体力上限都是 200 点，每场限时 60 秒。
+
+- **守擂挑战**　用先锋一人连续迎战。每赢一场可选择恢复 60 点体力或补满气力。每两胜难度升一档，最高为宗师。各难度的连胜纪录独立保存在当前浏览器。
+- **三人接力**　依次派三名侠客上场，胜者恢复 24 点体力并保留气力，败方换人。第三名对手难度升一档，最高为宗师。
+- **练习场**　可在暂停菜单切换「陪练还手」。陪练沿用选人页选定的难度，双方气力始终满格。
+
+## 攻守节奏
+
+体力下方的长条是气力，中线是震退所需的半管气。旁边的短金条是防御。持续格挡会消耗防御，耗尽时会被破防。离开压力后，防御会逐渐恢复。
+
+- 快要挨打时按后退可以招架，恢复部分防御并给近身反击创造机会。
+- 近身格挡中或连续挨打两下后，人在地面时按 **后 ＋ 重拳**，消耗半管气震退对方。震退不造成伤害。
+- 打断对手的起手是截击，抓住对手打空后的收招是反击。这两种命中和破防都有额外伤害。
+- 前轻脚适合试探。命中时接重拳可以打出两连击。反复轻脚之间留有防守窗口，长连击的后续伤害会逐步降低。
 
 ## 四键操作
 
@@ -56,11 +73,11 @@
 
 ## 对战与练习
 
-点选侠客把他排到首位，再点一次先锋可以互换后两人的顺序。选「三人接力」开始对战。每局 60 秒，胜者恢复 12 点体力并保留气力，败方换下一人。先击败对方三人即获胜。
+点选侠客把他排到首位，再点一次先锋可以互换后两人的顺序。选「三人接力」，先击败对方三人即获胜。
 
 按上跳跃，按下蹲下，快速连推两次同一水平方向可以冲刺。按住后退防御，在即将命中时按后退可以招架。点右上角暂停键或按 Esc / P 暂停。
 
-[练招页](https://shilongxie.github.io/lantern-duel/?v=3.3&practice=moves)底部可以换人、查看出招表、切换半速。暂停后可以更换场景，或选择「陪练还手」练习防御和反击。左上角「重置」会让两人回到近身位置。
+[练招页](https://shilongxie.github.io/lantern-duel/?v=3.4&practice=moves)底部可以换人、查看出招表、切换半速。暂停后可以更换场景，或选择「陪练还手」练习防御和反击。左上角「重置」会让两人回到近身位置。
 
 ## 本地运行与测试
 
@@ -73,14 +90,16 @@ python3 -m http.server 8789 --bind 127.0.0.1
 在另一个终端运行测试。
 
 ```sh
-node --test tests/engine.mjs tests/cels.mjs tests/directions.mjs tests/pad.mjs
+node --test tests/engine.mjs tests/cels.mjs tests/directions.mjs tests/pad.mjs tests/balance.mjs
 node tests/touch.mjs
+node tests/challenge.mjs
+BROWSER=webkit node tests/challenge.mjs
 node tests/smoke.mjs http://127.0.0.1:8789/
 BROWSER=webkit node tests/smoke.mjs http://127.0.0.1:8789/
 ```
 
 ## 素材说明
 
-立绘、场景和战斗动作画帧使用图像生成工具制作。3.2 版新增 153 张全身动作画帧，包括三人的腾空踢、扫腿、低位拳和飞身冲拳。四键演示视频按 60 帧每秒录制，无声，仅在点击链接时加载。
+立绘、场景和战斗动作画帧使用图像生成工具制作。3.2 版新增 153 张全身动作画帧，包括三人的腾空踢、扫腿、低位拳和飞身冲拳。演示视频均按每秒 60 帧录制，点击链接时才加载。守擂演示用固定种子和模拟手柄输入录制，音效与音乐来自游戏内的 Web Audio，四键演示为无声视频。
 
 `forms.js` 记录方向与按键组合，以及每段连招的动作、位移和命中参数。`frames.js`、`motion-frames.js`、`vault-frames.js` 和 `direction-frames.js` 记录每帧的裁切范围和脚底定位点。`cels.js` 按出招进度切换画帧，`kicks.js` 记录各角色靴尖的落点、腾空轨迹和命中时刻。战斗每秒模拟 60 步，渲染时根据屏幕刷新时间平滑移动人物和气劲的位置。游戏由 Canvas 绘制，声音由 Web Audio 实时合成。书法字采用 [Ma Shan Zheng](https://github.com/googlefonts/mashanzheng) 的本地子集，遵循 [SIL Open Font License 1.1](assets/OFL.txt)。

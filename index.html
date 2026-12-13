@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#130f12">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>灯影决 · 三人接力格斗</title>
-<meta name="description" content="落霞渡，月照台，雪梅峰。绯翎、沧澜、惊雪三人接力出战，支持触屏、键盘和标准手柄。">
+<title>灯影决 · 武林擂台</title>
+<meta name="description" content="落霞渡，月照台，雪梅峰。绯翎、沧澜、惊雪三人接力出战，单人守擂挑战连胜，支持触屏、键盘和标准手柄。">
 <link rel="icon" href="assets/seal.svg">
-<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/brush.woff2?v=3.3">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/brush.woff2?v=3.4">
 <link rel="preload" as="image" href="assets/heroes.webp">
-<link rel="stylesheet" href="game.css?v=3.3">
+<link rel="stylesheet" href="game.css?v=3.4">
 </head>
 <body>
 <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -31,7 +31,7 @@
   <h1><i></i><span>灯影决</span><em>武林</em><i></i></h1>
   <div class="heroes" id="cards"></div>
   <div id="orderTip"><i></i><span id="tip">点选侠客调整出战顺序</span><i></i></div>
-  <div class="actions"><button class="btn" id="train">练习场</button><button class="btn red" id="play">三人接力<svg><use href="#arrow"/></svg></button></div>
+  <div class="actions"><button class="btn" id="train">练习场</button><button class="btn red" id="play">三人接力<svg><use href="#arrow"/></svg></button><button class="btn" id="survive">守擂挑战</button></div>
  </section>
  <div id="arena" hidden>
   <div id="bars">
@@ -61,6 +61,7 @@
  </div>
  <nav id="tools">
   <button id="manual" class="quiet"><svg><use href="#book"/></svg>出招表</button>
+  <button id="level" class="quiet" aria-label="选择难度"></button>
   <button id="audio" class="round" aria-label="关闭声音"><svg><use href="#sound"/></svg></button>
   <button id="expand" class="round" aria-label="全屏"><svg><use href="#full"/></svg></button>
  </nav>
@@ -74,7 +75,7 @@
  <div id="toast" role="status"></div>
  <div id="boot">灯影决<div></div></div>
 </main>
-<script type="module" src="main.js?v=3.3"></script>
+<script type="module" src="main.js?v=3.4"></script>
 <noscript>请在浏览器中启用 JavaScript。</noscript>
 </body>
 </html>

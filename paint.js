@@ -1,6 +1,7 @@
-import {drawFighter} from './fighters.js?v=3.3';
-import {Effects} from './effects.js?v=3.3';
+import {drawFighter} from './fighters.js?v=3.4';
+import {Effects} from './effects.js?v=3.4';
 const tones=['#ff6840','#43f9ec','#cf9bff'];
+const verdicts={counter:'截击',punish:'反击',break:'破防',parry:'招架',escape:'震退'};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const motes=Array.from({length:84},(_,i)=>({
   seed:Math.random(),offset:Math.random(),rate:8+Math.random()*32,
@@ -49,7 +50,8 @@ export class Painter {
     this.ctx=canvas.getContext('2d');this.time=0;this.reset();
   }
   reset(){
-    this.fx=new Effects();this.shake=0;this.zoom=1;this.x=640;this.moves=[null,null];
+    this.fx=new Effects();this.recoil=null;this.zoom=1;this.x=640;this.moves=[null,null];
+    this.verdicts=[null,null];
     this.shade=0;this.lift=0;this.previous=new WeakMap();
   }
   // Smooth the path of each sprite on displays that refresh between simulation
@@ -68,12 +70,25 @@ export class Painter {
   }
   emit(e,duel,characters){
     this.fx.emit(e,duel);
-    if(e.type==='hit'||e.type==='ko'||e.move==='slam')
-      this.shake=Math.max(this.shake,e.power===1?1.1:e.power===2?4.1:5.5);
-    const i=e.i, ch=characters[duel.fighters[i].id];
+    const i=e.i, f=duel.fighters[i],ch=characters[f.id];
+    const parry=e.type==='guard'&&e.move==='parry';
+    if(e.type==='hit'||e.type==='guard'||e.type==='ko'||e.move==='slam'){
+      // Pin both actors to their contact positions on the very first frame.
+      for(const actor of duel.fighters)this.previous.delete(actor);
+      const face=Math.sign(e.x-f.x)||f.face;
+      if(e.move!=='time'&&(e.type!=='guard'||parry)){
+        const force=e.type==='ko'?6:e.bonus?4.8:e.move==='super'?2:e.power===1?1.5:3.8;
+        this.recoil={force,face,age:0,life:force>4?.17:.117};
+      }
+      const word=verdicts[e.bonus||(parry?'parry':'')];
+      if(word){
+        const owner=parry?1-i:i;
+        const y=Math.min(e.y-65,duel.fighters[1-i].y-241);
+        this.verdicts[owner]={word,x:e.x+face*70,y,age:0,parry};
+      }
+    }
     if(e.type==='super')this.shade=.36;
     if(e.type==='skill'||e.type==='super')this.moves[i]={title:ch[e.move],life:.8,ult:e.type==='super'};
-    if(e.type==='guard'&&e.move==='parry')this.moves[1-i]={title:'精准招架',life:.72};
   }
   draw(dt,w,duel,scene,alpha=1){
     const c=this.ctx;
@@ -85,8 +100,6 @@ export class Painter {
     duel={fighters:duel.fighters.map(f=>this.interpolate(f,alpha)),
       shots:duel.shots.map(s=>this.interpolate(s,alpha)),winner:duel.winner};
     const [a,b]=duel.fighters;
-    this.fx.update(dt);
-    this.shake=Math.max(0,this.shake-dt*37);
     this.shade=Math.max(0,this.shade-dt);
     if(this.shade>0){
       c.fillStyle='rgba(19,6,25,'+this.shade*1.72+')';c.fillRect(0,0,w,720);
@@ -98,10 +111,25 @@ export class Painter {
     this.zoom+=(goal-this.zoom)*(1-Math.exp(-dt*6));
     const elevation=530-Math.min(a.y,b.y);
     this.lift+=(clamp((elevation-48)*.49,0,96)-this.lift)*(1-Math.exp(-dt*12));
-    const edge=640/this.zoom;
-    this.x+=(clamp((a.x+b.x)/2,edge,1280-edge)-this.x)*(1-Math.exp(-dt*8));
+    // Track corner pressure before either fighter slides under a thumb.
+    // Keep the camera still inside the safe area, then follow both actors.
+    const mid=(a.x+b.x)/2;
+    const room=Math.max(0,(w/2-431)/this.zoom-gap/2);
+    this.x+=(clamp(640,mid-room,mid+room)-this.x)*(1-Math.exp(-dt*9));
+    const slack=Math.max(0,(w/2-94)/this.zoom-gap/2);
+    this.x=clamp(this.x,mid-slack,mid+slack);
+    // A single directional jolt and a shorter rebound. No continuous jitter.
+    let dx=0,dy=0;
+    if(this.recoil){
+      const r=this.recoil,u=r.age/r.life;
+      const impulse=r.force*(1-u)*(1-u);
+      dx=r.face*impulse*Math.cos(u*Math.PI*2);
+      dy=-impulse*.55;
+      r.age+=dt;
+      if(r.age>=r.life)this.recoil=null;
+    }
     c.save();
-    c.translate(w/2+this.shake*Math.sin(t*153),541+this.lift+this.shake*.6*Math.cos(t*121));
+    c.translate(w/2+dx,541+this.lift+dy);
     c.scale(this.zoom,this.zoom);c.translate(-this.x,-530);
     shadow(c,a);shadow(c,b);
     this.fx.behind(c,duel,t);
@@ -110,6 +138,7 @@ export class Painter {
       actor(c,f,t);
     }
     this.fx.front(c,duel,t);
+    this.fx.update(dt);
     if(b.alt&&duel.winner===-1){
       // Keep the player's identity obvious on a mirror match, even after a crossover.
       c.save();c.translate(a.x,Math.max(130,a.y-266+Math.sin(t*4)*4));
@@ -118,6 +147,16 @@ export class Painter {
       c.restore();
     }
     c.restore();
+    for(const tag of this.verdicts){
+      if(!tag||tag.age>=.50)continue;
+      const u=tag.age/.50;
+      const x=clamp(w/2+(tag.x-this.x)*this.zoom,56,w-56);
+      const y=clamp(541+this.lift+(tag.y-530)*this.zoom-40*Math.sqrt(u),174,462);
+      c.globalAlpha=clamp((1-u)*3,0,1);
+      caption(c,x-39,y,tag.word,37+6*Math.max(0,1-u*6),0,tag.parry?'#9ffcff':'#ffda83');
+      c.globalAlpha=1;
+      tag.age+=dt;
+    }
     for(const f of duel.fighters){
       const i=f.i,mark=this.moves[i],x=w/2+(i?500:-500);
       if(mark?.life>0){
