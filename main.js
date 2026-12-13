@@ -1,11 +1,13 @@
-import {Duel} from './engine.js?v=3.0';
+import {Duel} from './engine.js?v=3.1';
 import {AudioDirector} from './sound.js';
-import {layout,Controls} from './controls.js';
-import {Painter} from './paint.js?v=3.0';
-import {prepareFighters} from './fighters.js?v=3.0';
+import {layout,Controls} from './controls.js?v=3.1';
+import {Painter} from './paint.js?v=3.1';
+import {prepareFighters} from './fighters.js?v=3.1';
 
 const $=selector=>document.querySelector(selector);
 const stage=$('#stage'), canvas=$('#world');
+const kickPractice=new URLSearchParams(location.search).get('practice')==='kicks';
+if(kickPractice)$('#lesson').innerHTML='<b>回风连环腿</b>　→ ＋ 脚';
 const heroes=[
   {name:'绯翎',style:'迅捷',fire:'双燕回',rise:'凤起',unique:'穿云三叠',effect:'前冲连击',super:'流火千羽',color:'#ff8a68'},
   {name:'沧澜',style:'均衡',fire:'潮生掌',rise:'涌泉',unique:'回澜式',effect:'架招反击',super:'沧海龙吟',color:'#74e8d4'},
@@ -216,13 +218,13 @@ function guide(){
     ['三连拳','近身连按三次拳'],['冲刺','快速连推两次方向'],
     [h.chase,'三连拳或对空命中后按脚'],[h.spin,'→ ＋ 脚'],
     [h.dive,'空中按技'],['技能 / 满气绝招','键盘 U / I'],
-    ['防御 / 招架','按后 / 命中瞬间按后'],['蓄气','按住 ↓ 和脚'],
+    ['高踢 / 飞踢','地面按脚 / 空中按脚'],['防御 / 招架','按后 / 命中瞬间按后'],
     [h.fire,'↓ → 拳　或　技'],[h.rise,'↓ ← 拳　或　↓ 技'],
     [h.unique+' · '+h.effect,'↓ → 脚 / → 技'],[h.super,'↓ → ↓ → 拳　或　绝']
   ];
   modal('guide',h.name+' · 出招表',
     '<div class="moves">'+moves.map(([k,v])=>'<div><b>'+k+'</b><span>'+v+'</span></div>').join('')+'</div>'+
-    '<p class="note">以面向右侧为例，换边后左右相反。拳脚命中可接技能，满气可接绝招。</p>'+
+    '<p class="note">面向左侧时左右相反。高踢命中可接前＋脚。按住下＋脚蓄气，满气可接绝招。</p>'+
     '<p class="note">三人轮流上场，胜者回复 12 点体力并保留气力。先击败对方三人即胜。</p>',
     [['dismiss','返回',()=>duel?pause():close(),true]]);
 }
@@ -280,7 +282,7 @@ function simulate(dt){
   for(const e of duel.events.splice(0)){
     if(e.type==='empty'){notify('气力不足，按住 ↓ 和脚蓄气');continue;}
     painter.emit(e,duel,heroes);
-    if(practice&&e.i===0&&e.move==='chase'&&e.type==='skill')$('#lesson').hidden=true;
+    if(practice&&e.i===0&&e.type==='skill'&&e.move===(kickPractice?'spin':'chase'))$('#lesson').hidden=true;
     audio.play(e.type==='stomp'?'land':e.type,e.power,(e.x-640)/950);
   }
   topCombo=Math.max(topCombo,duel.fighters[0].hits);
@@ -319,6 +321,7 @@ function preload(){
 preload();
 $('#boot').style.pointerEvents='auto';
 $('#boot').hidden=true;
+if(kickPractice)start(true);
 requestAnimationFrame(render);
 for(const [,file] of scenes.slice(1)){
   const img=new Image();img.fetchPriority='low';img.src='assets/'+file+'.webp';

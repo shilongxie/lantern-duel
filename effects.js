@@ -1,3 +1,4 @@
+import {kick, boots} from './kicks.js?v=3.1';
 // All effect lifetimes are in seconds. No gameplay state is changed here.
 const { PI, cos, sin, min, max, random, sqrt } = Math;
 const TAU = 2 * PI, sat = x => min(1, max(0, x));
@@ -252,34 +253,104 @@ function signature(c, f, p) {
   }
 }
 
-function sweep(c, p, delta, turn) {
-  const u=sat((delta+.115)/.284);
-  if (u===0||u===1)return;
-  c.globalAlpha*=sin(u*PI);
-  c.translate(6,turn?-124:-112);
-  c.rotate(turn?.135:-.24);
-  c.scale(1,turn?.34:.79);
-  const a=turn?u*4.84-2.48:1.02-u*2.98, sense=turn?-1:1;
-  for(let j=0;j<3;j++){
-    const span=sense*(turn?2.85:1.8)*(1-.16*j);
-    crescent(c,0,0,159-6*j,a,span,[29,16,6][j],p[1+j]);
+// Draw a tapered wake in the plane of the boot. The broad wash passes
+// behind the painted actors. Only the near edge of a turning arc crosses them.
+function wake(c, points, from, to, width, offset, color, opacity) {
+  const first=Math.round(from*(points.length-1)), last=Math.round(to*(points.length-1));
+  if(last<=first)return;
+  c.save();
+  c.globalAlpha*=opacity;
+  c.beginPath();
+  for(const side of [1,-1]){
+    for(let i=first;i<=last;i++){
+      const j=side>0?i:last-i+first, pt=points[j];
+      const u=(j-first)/(last-first);
+      const d=offset+side*width*sin(PI*u)*(.46+.84*u);
+      c.lineTo(pt.x+d*pt.nx,pt.y+d*pt.ny);
+    }
   }
-  for(let j=0;j<5;j++){
-    const theta=a+sense*j*.31;
-    shard(c,172*cos(theta),172*sin(theta),theta+sense*PI/2,27-j*3,2,p[3]);
+  c.closePath();
+  c.fillStyle=color;
+  c.fill();
+  c.restore();
+}
+function kickTrail(c, f, front) {
+  const spin=f.move==='spin', pursuit=f.move==='chase';
+  if(!spin&&!pursuit&&f.move!=='heavy')return;
+  const turn=spin&&f.p>.45;
+  if(front&&!turn)return;
+  const flying=pursuit||f.wasAir;
+  const hit=turn?kick.turn:spin?kick.first:pursuit?kick.pursuit:kick.high;
+  const duration=turn?.385:spin?.21:pursuit?.147:.285;
+  const t=(f.p-hit)*f.duration/duration;
+  if(t<-.44||t>.56)return;
+  const p=styles[f.id], foot=boots[f.id];
+  const opacity=sat((t+.44)*4.5)*sat((.56-t)*2.5);
+  const pts=[];
+  const h=turn?foot.turn:flying?foot.flying:foot.high;
+  const r=turn?foot.turnX:flying?foot.airX:foot.highX;
+  // The head reaches the toe at impact. Let the thin end break away afterwards.
+  const head=sat(1+t/.44)+max(0,t)*.67;
+  const tail=max(0,head-(turn?1.23:1)+max(0,t)*1.09);
+  for(let j=0;j<=32;j++){
+    const u=tail+(head-tail)*j/32;
+    let x,y;
+    if(turn){
+      const a=(u-1)*4.52;
+      x=(r+20)*cos(a);
+      y=-h+(front?50:60)*sin(a)+24*(u-1);
+    }else if(flying){
+      x=r+8-252*(1-u);
+      y=-h-70*(1-u)+31*sin(PI*u);
+    }else{
+      const a=-1.57+u*2.27;
+      x=-9+(r+10)*sin((a+1.57)*.93);
+      y=-12-(h-12)*(1+sin(a))/1.644;
+    }
+    pts.push({x,y});
   }
+  c.save();
+  c.globalAlpha*=opacity;
+  for(let i=0;i<pts.length;i++){
+    const a=pts[max(0,i-1)],b=pts[min(32,i+1)];
+    const l=Math.hypot(b.x-a.x,b.y-a.y)||1;
+    pts[i].nx=(a.y-b.y)/l;
+    pts[i].ny=(b.x-a.x)/l;
+  }
+  const w=(turn?28:flying?15:19)*(1-max(0,t)*1.2);
+  if(front){
+    // Preserve the body outline at the front of the spiral.
+    if(t>-.02){
+      const begin=sat((1-tail)/(head-tail));
+      wake(c,pts,begin,1,w*.49,0,p[1],.64);
+      wake(c,pts,begin,1,2,3,p[3],.97);
+    }
+  }else{
+    wake(c,pts,0,1,w*1.52,0,p[1],.24);
+    wake(c,pts,0,1,w,.18*w,p[1],.9);
+    wake(c,pts,.19,1,w*.57,-.04*w,p[2],.88);
+    wake(c,pts,.23,1,w*.17,-.31*w,p[3],.98);
+    wake(c,pts,.05,.81,2.3,w*1.23,p[2],.9);
+    wake(c,pts,.37,.98,1.5,-w*1.21,p[3],.96);
+    const tip=pts[32];
+    glow(c,tip.x,tip.y,43,41,p[2],.54);
+    for(let j=0;j<11;j++){
+      const u=(j*.618+.92*(.56-t))%1, pt=pts[1+Math.floor(u*30)];
+      const d=(j%2?1:-1)*(w*(1.03+.37*cos(j))+(1-u)*35);
+      const phi=Math.atan2(pt.nx,-pt.ny);
+      shard(c,pt.x+pt.nx*d,pt.y+pt.ny*d,phi,3+13*u,j%3===1?2.5:1.4,p[2+j%2]);
+    }
+  }
+  c.restore();
 }
 
 function trail(c, f) {
   const p = styles[f.id], phase = f.p;
   if (f.move === 'unique') return signature(c, f, p);
-  if (f.move === 'spin') {
-    const turn=phase>.46;
-    return sweep(c,p,phase-(turn?.645:.26),turn);
-  }
+  if (f.move === 'spin' || f.move === 'heavy') return kickTrail(c,f,true);
   if(f.move==='chase' || f.move==='dive'){
     if(f.move==='chase'&&phase<.56){
-      if(phase>.32)return sweep(c,p,phase-.435,true);
+      if(phase>.32)return;
       c.globalAlpha*=sin(sat((phase-.117)/.203)*PI);
       for(let j=-2;j<=2;j++)
         shard(c,96,-97+j*10,PI-.08,107-22*Math.abs(j),j?2:5,p[j?2:3]);
@@ -308,15 +379,15 @@ function trail(c, f) {
     if (ult) shard(c, x, y, 0, 104, 3, p[3]);
     return;
   }
-  const kick = f.action === 'heavy', rise = f.move === 'rise', upper = f.combo === 3;
-  const offset = phase - (kick ? .46 : rise ? .38 : .32);
+  const rise = f.move === 'rise', upper = f.combo === 3;
+  const offset = phase - (rise ? .38 : .32);
   if (offset < -.14 || offset > .29) return;
   c.globalAlpha *= sat((offset + .14) * 8) * sat((.29 - offset) * 5.35);
   const advance = sat((offset + .14) * 6);
-  if (kick || rise || upper) {
+  if (rise || upper) {
     const x = rise ? -12 : 12, y = rise ? -144 : f.wasAir ? -56 : -111;
-    const radius = kick ? 148 : rise ? 135 : 115;
-    const a = (kick ? 1.04 : 1.19) - (kick ? 1.40 : 2.15) * advance - max(0, offset) * 1.6;
+    const radius = rise ? 135 : 115;
+    const a = 1.19 - 2.15 * advance - max(0, offset) * 1.6;
     const arc = (rise ? 2.32 : 1.52) * (.48 + .52 * advance);
     crescent(c, x, y, radius, a, arc, 23, p[1]);
     crescent(c, x, y, radius + 8, a + .1, arc * .93, 5, p[2]);
@@ -365,6 +436,16 @@ function burst(c, e) {
       const a=PI+.2+j*.272;
       shard(c,w*.52*cos(a),28*sin(a),a,58*v,5*v,p[1+j%3]);
     }
+  } else if (e.type==='hit'&&e.kicking) {
+    const reach=r*(.7+.4*v);
+    glow(c,0,0,reach*1.5,reach,p[2],.63);
+    glow(c,0,0,31*v,25*v,p[3],1);
+    for (let j=0;j<6;j++){
+      const a=PI*j/3-.48, len=(j%3? .61:1.28)*reach*v;
+      shard(c,0,0,a,len,5*v,p[2]);
+      shard(c,0,0,a,len*.87,2.6*v,p[3]);
+    }
+    crescent(c,0,0,reach,-1.4,2.2,5*v,p[3]);
   } else if (e.type === 'guard') {
     glow(c, 0, 0, r * .82, r * 1.54, p[1], .86);
     c.scale(.54, 1);
@@ -403,10 +484,11 @@ export class Effects {
     if (!dust && !['hit','guard','super','ko'].includes(type) && e.move!=='slam') return;
     const palette = type === 'guard' ? (e.move === 'parry' ? gold : defend) :
       styles[e.move==='slam'?duel.fighters[1-e.i].id:f.id];
+    const kicking=e.move==='heavy'||e.move==='spin'||(e.move==='chase'&&f.count===2);
     if (!dust) this.flashes.push({
-      ...e, palette, face: f.face, age: 0, life: type === 'super' || type === 'ko' ? .37 : e.power===1?.138:.21
+      ...e, palette, kicking, face: f.face, age: 0, life: type === 'super' || type === 'ko' ? .37 : e.power===1?.138:.21
     });
-    const amount = dust ? 9 : 6 + e.power * 4;
+    const amount = dust ? 9 : kicking ? 9 : 6 + e.power * 4;
     for (let j = 0; j < amount && this.sparks.length < 128; j++) {
       const angle = dust ? -.14 - random() * 2.86 : TAU * j / amount + random() * .32;
       const speed = dust ? 90 + random() * 185 : 130 + random() * (365 + e.power * 80);
@@ -446,6 +528,7 @@ export class Effects {
       c.save();
       c.translate(f.x, f.y);
       c.scale(f.face, 1);
+      kickTrail(c,f,false);
       if (f.action === 'charge' || f.move === 'super' && f.p < .6) aura(c, f, time);
       if(f.move==='chase' && f.p<.28){
         const p=styles[f.id];

@@ -75,7 +75,16 @@ export class Controls {
     const keys=new Set(this.held.values());
     this.buttons.forEach(b=>b.classList.toggle('held',keys.has(b.dataset.key)));
   }
-  press(code,k){ this.held.set(code,k);this.pulses.add(k);this.showKeys(); }
+  press(code,k){
+    // A thumb can leave the stick in the same refresh as the attack tap.
+    // Preserve the directions held at press time until the next step.
+    if(['light','heavy','skill','super'].includes(k)){
+      const held=new Set(this.held.values());
+      for(const dir of ['left','right','down','up'])
+        if(this.axis[dir]||held.has(dir))this.pulses.add(dir);
+    }
+    this.held.set(code,k);this.pulses.add(k);this.showKeys();
+  }
   drop(code){ if(this.held.delete(code))this.showKeys(); }
   clear(){this.held.clear();this.pulses.clear();this.releaseStick();this.showKeys();}
   sample(){

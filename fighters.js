@@ -1,6 +1,6 @@
 import {atlases as base} from './frames.js?v=2.0';
-import {motionAtlases} from './motion-frames.js?v=3.0';
-import {frameFor, MOTION_START} from './cels.js?v=3.0';
+import {motionAtlases} from './motion-frames.js?v=3.1';
+import {frameFor, MOTION_START, MOTION_COUNT} from './cels.js?v=3.1';
 
 const atlases=base.concat(motionAtlases);
 const sheets=[], pending=[], palette=new Map();
@@ -15,7 +15,7 @@ function loadOne(id){
       try {
         await image.decode?.();
         const cells=atlases[id].frames;
-        if(cells.length!==(id<base.length?MOTION_START:80)||cells.some(([x,y,w,h])=>
+        if(cells.length!==(id<base.length?MOTION_START:MOTION_COUNT)||cells.some(([x,y,w,h])=>
           w<=0||h<=0||x<0||y<0||x+w>image.naturalWidth||y+h>image.naturalHeight))
           throw new Error('Invalid frame bounds');
         sheets[id]=image;

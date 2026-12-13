@@ -1,6 +1,6 @@
 # 灯影决
 
-[打开游戏](https://shilongxie.github.io/lantern-duel/?v=3.0)　·　[观看三名侠客的练习场演示（16 秒，60 帧，无声）](https://shilongxie.github.io/lantern-duel/preview/duel.mp4?v=3.0)
+[打开游戏](https://shilongxie.github.io/lantern-duel/?v=3.1)　·　[直接练腿法](https://shilongxie.github.io/lantern-duel/?v=3.1&practice=kicks)　·　[三名侠客腿法演示（16 秒，每秒 60 帧，无声）](https://shilongxie.github.io/lantern-duel/preview/duel.mp4?v=3.1)
 
 横屏武侠格斗游戏。支持手机触控、键盘和单人对战电脑。场景、角色设计、动作、特效和音乐均为本项目制作。
 
@@ -29,7 +29,9 @@
 | 防御 / 招架 | 按住后退 / 即将命中时按后退 |
 | 连击 | 近身连按三次拳 |
 | 追星落 | 三连拳或对空招式挑起对手后按脚 |
-| 回风连环腿 | → ＋ 脚，向前转身连踢两次 |
+| 高踢 | 单按脚，支撑脚站稳后斜上踢 |
+| 回风连环腿 | → ＋ 脚，先高踢再转身腾空横扫。高踢命中时输入前＋脚可直接接第二段 |
+| 空中飞踢 | 跳起后按脚，斜向下踢。临近落地时按脚会在站稳后高踢 |
 | 坠云击 | 腾空后按技，向前下方重砸 |
 | 气劲 | ↓ → 拳，或单按技 |
 | 对空 | ↓ ← 拳，或 ↓ ＋ 技 |
@@ -56,6 +58,6 @@ BROWSER=webkit node tests/smoke.mjs http://127.0.0.1:8789/
 
 ## 素材说明
 
-立绘、场景和战斗动作画帧使用图像生成工具制作。3.0 版为每名角色补绘 80 张完整姿势，覆盖三连拳、侧踢、回旋踢、跳跃、冲刺、对空、下砸、气劲和绝招。三名角色各有一张基础图集和一张新动作图集。游戏在开战前加载透明 WebP 图集，演示视频仅在点击时加载。
+立绘、场景和战斗动作画帧使用图像生成工具制作。3.1 版为每名角色重绘三组腿法，每组 16 张完整姿势。高踢和腾空横扫共用开场动作，空中飞踢也用于追星落的第二击。游戏在开战前加载每名角色的基础与动作两张透明 WebP 图集，演示视频仅在点击时加载。
 
-`frames.js` 和 `motion-frames.js` 记录每帧的裁切范围和脚底定位点。`cels.js` 按出招进度切换画帧，让命中停顿、连招和收势跟随战斗判定。战斗每秒模拟 60 步，渲染时根据屏幕刷新时间平滑移动人物和气劲的位置。游戏由 Canvas 绘制，声音由 Web Audio 实时合成。书法字采用 [Ma Shan Zheng](https://github.com/googlefonts/mashanzheng) 的本地子集，遵循 [SIL Open Font License 1.1](assets/OFL.txt)。
+`frames.js` 和 `motion-frames.js` 记录每帧的裁切范围和脚底定位点。`cels.js` 按出招进度切换画帧，`kicks.js` 记录各角色靴尖的落点、腾空轨迹和命中时刻。战斗每秒模拟 60 步，渲染时根据屏幕刷新时间平滑移动人物和气劲的位置。游戏由 Canvas 绘制，声音由 Web Audio 实时合成。书法字采用 [Ma Shan Zheng](https://github.com/googlefonts/mashanzheng) 的本地子集，遵循 [SIL Open Font License 1.1](assets/OFL.txt)。

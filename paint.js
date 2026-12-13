@@ -1,5 +1,5 @@
-import {drawFighter} from './fighters.js?v=3.0';
-import {Effects} from './effects.js?v=3.0';
+import {drawFighter} from './fighters.js?v=3.1';
+import {Effects} from './effects.js?v=3.1';
 const tones=['#ff6840','#43f9ec','#cf9bff'];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const motes=Array.from({length:84},(_,i)=>({
@@ -92,7 +92,9 @@ export class Painter {
       c.fillStyle='rgba(19,6,25,'+this.shade*1.72+')';c.fillRect(0,0,w,720);
     }
     // Ease the camera in for close exchanges, leaving room for aerial attacks.
-    const goal=clamp(1.25-(Math.abs(a.x-b.x)/4200)-(530-Math.min(a.y,b.y))/1350,1,1.2);
+    const gap=Math.abs(a.x-b.x), height=530-Math.min(a.y,b.y);
+    const close=clamp((405-gap)/220,0,1)*clamp((190-height)/140,0,1);
+    const goal=clamp(1.25-gap/4200-height/1350,1,1.2)+.115*close;
     this.zoom+=(goal-this.zoom)*(1-Math.exp(-dt*6));
     const elevation=530-Math.min(a.y,b.y);
     this.lift+=(clamp((elevation-48)*.49,0,96)-this.lift)*(1-Math.exp(-dt*12));

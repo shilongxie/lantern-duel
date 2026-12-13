@@ -1,23 +1,33 @@
 // Every key is a complete painting. Timing follows the simulation, including
 // hit stop. Use shared hand-off cels at the boundaries between linked punches.
+import {kick} from './kicks.js?v=3.1';
 export const MOTION_START=84;
+export const MOTION_COUNT=112;
 const m=n=>MOTION_START+n;
+const high=n=>m(16+n), turn=n=>m(80+n), air=n=>m(96+n);
 const tracks={
   jab:   [[0,m(0)],[.09,m(1)],[.19,m(2)],[.30,m(3)],[.485,m(4)],[.66,19],[.83,m(0)]],
   cross: [[0,m(4)],[.09,m(5)],[.19,m(6)],[.30,m(7)],[.47,m(8)],[.65,23],[.82,m(0)]],
   upper: [[0,m(8)],[.075,m(9)],[.16,m(10)],[.24,m(11)],[.325,m(12)],[.445,m(13)],
           [.62,m(14)],[.75,27],[.88,m(15)]],
-  kick:  [[0,m(16)],[.095,m(17)],[.185,m(18)],[.31,m(19)],[.43,m(20)],[.57,m(21)],
-          [.69,m(22)],[.815,m(23)],[.94,0]],
-  spin:  [[0,m(16)],[.06,m(17)],[.115,m(18)],[.18,m(19)],[.245,m(20)],[.325,m(21)],
-          [.38,m(22)],[.434,m(24)],[.48,m(25)],[.534,m(26)],[.58,m(27)],[.63,m(28)],
-          [.735,m(29)],[.812,m(30)],[.91,m(31)]],
+  kick:  [[0,high(0)],[.05,high(1)],[.11,high(2)],[.185,high(3)],[.25,high(4)],[.31,high(5)],
+          [.37,high(6)],[.411,high(7)],[kick.high,high(8)],[.542,high(9)],[.61,high(10)],
+          [.665,high(11)],[.73,high(12)],[.795,high(13)],[.86,high(14)],[.93,high(15)]],
+  spin:  [[0,high(0)],[.036,high(1)],[.07,high(2)],[.104,high(3)],[.138,high(4)],[.169,high(5)],
+          [.2,high(6)],[.23,high(7)],[kick.first,high(8)],[.306,high(9)],[.34,high(10)],
+          [.37,high(11)],[.397,high(12)],[.425,turn(0)],[.452,turn(1)],[.48,turn(2)],
+          [.51,turn(3)],[.546,turn(4)],[.58,turn(5)],[.615,turn(6)],[.648,turn(7)],
+          [kick.turn,turn(8)],[.743,turn(9)],[.78,turn(10)],[.811,turn(11)],[.848,turn(12)],
+          [kick.land,turn(13)],[.927,turn(14)],[.963,turn(15)]],
   chase: [[0,m(52)],[.055,m(53)],[.108,m(56)],[.151,80],[.183,81],[.21,82],[.28,83],
-          [.33,72],[.38,73],[.425,74],[.50,75],[.54,m(56)],[.58,m(57)],[.62,m(58)],
+          [.315,air(2)],[.346,air(4)],[.378,air(5)],[.408,air(6)],[kick.pursuit,air(8)],
+          [.479,air(10)],[.51,air(12)],[.54,m(56)],[.58,m(57)],[.62,m(58)],
           [.67,m(59)],[.70,m(60)],[.80,m(61)],[.89,m(62)],[.958,m(63)]],
   dive:  [[0,m(56)],[.095,m(57)],[.19,m(58)],[.325,m(59)],[.405,m(60)],[.57,m(61)],
           [.75,m(62)],[.89,m(63)]],
-  flying:[[0,m(35)],[.10,72],[.26,73],[.42,74],[.60,75],[.74,m(36)],[.90,m(37)]],
+  flying:[[0,air(0)],[.06,air(1)],[.12,air(2)],[.18,air(3)],[.24,air(4)],[.298,air(5)],
+          [.357,air(6)],[.41,air(7)],[kick.high,air(8)],[.535,air(9)],[.6,air(10)],
+          [.656,air(11)],[.716,air(12)],[.78,air(13)],[.85,air(14)],[.924,air(15)]],
   diving:[[0,m(35)],[.08,80],[.18,81],[.30,82],[.54,83],[.76,m(36)],[.93,m(37)]],
   fire:  [[0,m(64)],[.105,m(65)],[.245,m(66)],[.36,m(67)],[.51,m(68)],[.64,m(69)],
           [.755,m(70)],[.885,m(71)]],
@@ -45,6 +55,18 @@ const frameIn=(track,p)=>{
   return track[index][1];
 };
 
+// Jingxue connects on the rising diagonal, then carries the kick overhead.
+// Canglan turns the heel back through the lower diagonal before folding.
+function highFrame(f,p,spin){
+  const at=spin?kick.first:kick.high;
+  if(f.id===2 && p>=at-.05 && p<(spin?.37:.67)){
+    const t=(p-at)/(spin?.11:.21);
+    return high(t<0?6:t<.27?7:t<.49?8:t<.7?9:t<.85?8:10);
+  }
+  if(f.id===1 && !spin && p>=.626 && p<.706)return high(p<.665?8:7);
+  return frameIn(spin?tracks.spin:tracks.kick,p);
+}
+
 export function frameFor(f){
   const p=Math.min(1,Math.max(0,f.p||0));
   switch(f.action){
@@ -62,13 +84,15 @@ export function frameFor(f){
       if(f.wasAir)return frameIn(tracks.diving,p);
       return frameIn(f.combo===3?tracks.upper:f.combo===2?tracks.cross:tracks.jab,p);
     }
-    case 'heavy': return frameIn(f.wasAir?tracks.flying:tracks.kick,p);
+    case 'heavy': return f.wasAir?frameIn(tracks.flying,p):highFrame(f,p,false);
     case 'special': {
+      if(f.move==='spin')return highFrame(f,p,true);
       if(f.move!=='unique')return frameIn(tracks[f.move],p);
       const skill=f.id===0?tracks.rush:f.id===2?tracks.stomp:f.counter?tracks.catch:tracks.miss;
       return frameIn(skill,p);
     }
     case 'hit':
+      if(f.reeling)return p<.27?56:p<.62?57:59;
       if(f.fallFromDive)return frameIn(tracks.collapse,p);
       if(f.y<508){
         if(f.slam)return 61;

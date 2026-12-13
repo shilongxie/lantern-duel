@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Duel} from '../engine.js';
-import {frameFor, MOTION_START} from '../cels.js';
+import {frameFor, MOTION_START, MOTION_COUNT} from '../cels.js';
 import {atlases} from '../frames.js';
 import {motionAtlases} from '../motion-frames.js';
 import {readFileSync} from 'node:fs';
@@ -14,11 +14,11 @@ test('each hero has a complete WebP atlas with isolated, in-bounds cels',()=>{
     assert.equal(data.toString('ascii',8,16),'WEBPVP8X');
     const width=data.readUIntLE(24,3)+1,height=data.readUIntLE(27,3)+1;
     const motion=idx>=3;
-    assert.equal(frames.length,motion?80:MOTION_START);
+    assert.equal(frames.length,motion?MOTION_COUNT:MOTION_START);
     for(const [i,[x,y,w,h,dx,dy]] of frames.entries()){
       assert.ok(x>=0&&y>=0&&x+w<=width&&y+h<=height);
       assert.ok(w>40&&h>40&&w<400&&h<320);
-      const air=motion&&((i>=34&&i<=37)||(i>=51&&i<=54)||(i>=56&&i<=61));
+      const air=motion&&((i>=34&&i<=37)||(i>=51&&i<=54)||(i>=56&&i<=61)||i>=96);
       assert.ok(dx<0&&dx+w>0&&Math.abs(dy+h)<=(air?85:35),'foot anchor '+url+' '+i);
       for(const [a,b,c,d] of frames.slice(0,i))assert.ok(x+w<a||a+c<x||y+h<b||b+d<y);
     }
@@ -27,7 +27,7 @@ test('each hero has a complete WebP atlas with isolated, in-bounds cels',()=>{
 
 test('strike poses coincide with the engine’s first impact, including hit stop',()=>{
   for(let player=0;player<3;player++){
-    for(const [buttons,expect] of [[{light:true},87],[{heavy:true},104],[{skill:true},151],
+    for(const [buttons,expect] of [[{light:true},87],[{heavy:true},player===2?107:108],[{skill:true},151],
        [{down:true,skill:true},135],[{super:true},160],[{right:true,skill:true},[65,70,69][player]]]){
       const duel=new Duel({player,cpu:2,energy:100});
       const [a,b]=duel.fighters;
@@ -65,8 +65,8 @@ test('aerial attacks, defensive actions, reversals, endings and movement have de
       }
     }
   }
-  for(let i=0;i<80;i++)assert.ok(used.has(MOTION_START+i),'unused motion frame '+i);
-  for(const i of [0,4,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83])
+  for(let i=0;i<MOTION_COUNT;i++)assert.ok(used.has(MOTION_START+i),'unused motion frame '+i);
+  for(const i of [0,4,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,76,77,78,79,80,81,82,83])
     assert.ok(used.has(i),'missing base pose '+i);
 });
 
@@ -81,8 +81,23 @@ test('each contact in a pursuit and spinning kick has its own painted impact cel
       if(a.move)shown.add(frameFor(a));
       if(d.events.splice(0).some(e=>e.type==='hit'))impacts.push(frameFor(a));
     }
-    assert.deepEqual(impacts,spin?[104,112]:[87,91,96,82,74,144]);
-    assert.ok(shown.size>=(spin?15:29));
+    assert.deepEqual(impacts,spin?[player===2?107:108,172]:[87,91,96,82,188,144]);
+    assert.ok(shown.size>=(spin?29:35));
+  }
+});
+
+test('each high kick and aerial kick uses a full sixteen poses in a 60 Hz pass',()=>{
+  for(const id of [0,1,2])for(const wasAir of [true,false]){
+    const d=new Duel({player:id,practice:true});
+    const [a,b]=d.fighters;
+    b.x=1100;
+    if(wasAir)for(let i=0;i<10;i++)d.step(1/60,{up:!i});
+    const frames=new Set();
+    for(let i=0;i<44;i++){
+      d.step(1/60,{heavy:!i});
+      if(a.move==='heavy')frames.add(frameFor(a));
+    }
+    assert.deepEqual([...frames],Array.from({length:16},(_,i)=>(wasAir?180:100)+i));
   }
 });
 

@@ -1,4 +1,5 @@
 // Simulation in world pixels and seconds. No canvas, DOM or system clock dependencies.
+import {kick, spinHits, chaseHits, boots, stepWeight, turnWeight, turnHeight} from './kicks.js?v=3.1';
 const FLOOR = 530, WALL = 78, WIDTH = 1280, G = 2210;
 const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
 const approach = (v, goal, d) => v + clamp(goal - v, -d, d);
@@ -13,9 +14,9 @@ const moves = {
   jab:    { duration: .265, start: .32, damage: 5,  range: 150, push: 84,  stun: .289, power: 1 },
   cross:  { duration: .285, start: .32, damage: 6,  range: 164, push: 95,  stun: .31, power: 1 },
   finish: { duration: .404, start: .34, damage: 8,  range: 180, push: 363, stun: .58, power: 2 },
-  heavy:  { duration: .478, start: .46, damage: 13, range: 201, push: 497, stun: .365, power: 2 },
+  heavy:  { duration: .488, start: kick.high, damage: 13, push: 497, stun: .365, power: 2 },
   rise:   { duration: .555, start: .38, damage: 15, range: 171, push: 369, stun: .62, power: 2 },
-  spin:   { duration: .645, start: .26, range: 209 },
+  spin:   { duration: .722, start: kick.first },
   chase:  { duration: .615, start: .22, range: 189 },
   dive:   { duration: .428, start: .42, damage: 14, range: 171, push: 340, stun: .39, power: 2 },
   fire:   { duration: .614, start: .38, power: 2 },
@@ -29,6 +30,8 @@ const signatures = [
 const attacks = ['light', 'heavy', 'special'];
 const active = f => attacks.includes(f.action);
 const grounded = f => f.y >= FLOOR && f.vy >= 0;
+const opponentTop = f => f.y - (f.action==='crouch' ? 116 : 200);
+const inKickArc = (f,y) => y+22>=opponentTop(f) && y-29<=f.y-12;
 const launcher = f => f.move === 'rise' || (f.move === 'light' && f.combo === 3 && !f.wasAir);
 const canPursue = (f,b) => launcher(f) && f.confirmed && b.action === 'hit' && !grounded(b);
 
@@ -49,6 +52,7 @@ function pose(f, action, duration = 1) {
   f.move = '';
   f.counter = false;
   f.slam = f.fallFromDive = false;
+  f.reeling = false;
   f.confirmed = f.landed = false;
   f.strike = null;
 }
@@ -214,6 +218,7 @@ export class Duel {
     const combo = move === 'light' && f.chainTime > 0 ? f.nextCombo : 1;
     const def = move === 'unique' ? signatures[f.id] : moves[move === 'light' ? ['jab','cross','finish'][combo - 1] : move];
     const air = !grounded(f);
+    const followKick = f.move==='heavy' && !f.wasAir && f.confirmed && f.p<.83;
     pose(f, move === 'light' || move === 'heavy' ? move : 'special',
       def.duration * (move === 'unique' || move === 'chase' ? 1 : kit.pace));
     f.move = move;
@@ -221,8 +226,20 @@ export class Duel {
     f.strike = def;
     f.count = 0;
     f.wasAir = air;
+    f.followKick = followKick;
     f.chainTime = 0;
     if (!air) f.vx = 0;
+    if ((move === 'heavy' && !air) || move === 'spin') {
+      const distance = (this.fighters[1-f.i].x-f.x)*f.face;
+      f.footwork = clamp(distance-boots[f.id].highX-14, -43, move==='spin' ? 98 : 70);
+      f.turnTravel = 0;
+      if (move==='spin' && followKick) {
+        // Continue the planted high kick from its recoil, skipping the opener.
+        f.count = 1;
+        f.p = .35;
+        f.age = f.p*f.duration;
+      }
+    }
     if (move === 'super') {
       f.energy = this.practice ? 100 : 0;
       f.invulnerable = f.duration * .44;
@@ -288,15 +305,28 @@ export class Duel {
             f.vx = approach(f.vx, 0, 1550 * dt);
             f.vy = approach(f.vy, 841, 2700 * dt);
           }
-        } else if (f.move === 'spin') {
-          f.vx = f.face * (.45 + 1.39 * Math.sin(Math.PI * f.p)) * kit.walk;
-          if ((other.x-f.x)*f.face < 113) f.vx *= .14;
+        } else if (f.move === 'spin' || (f.move === 'heavy' && !f.wasAir)) {
+          const spin = f.move === 'spin', prev = f.p-dt/f.duration;
+          const step = stepWeight(f.p,spin) - stepWeight(prev,spin);
+          if (spin && prev < .43 && f.p >= .43) {
+            const gap = (other.x-f.x)*f.face;
+            const drift = clamp(other.vx*f.face*(f.followKick?.157:.085), 0, 70);
+            f.turnTravel = clamp(gap + drift - boots[f.id].turnX - 8, 0, 125);
+          }
+          const pivot = spin ? turnWeight(f.p)-turnWeight(prev) : 0;
+          f.vx = f.face*(f.footwork*step + f.turnTravel*pivot)/dt;
+          if (spin && prev < kick.lift && f.p >= kick.lift) {
+            this.emit('jump',f,1,'spin',f.x,FLOOR);
+            this.emit('swing',f,2,'spin');
+          }
         } else if (f.move === 'dive') {
           if (f.p > .22 && !floor) f.vy = Math.min(1010, f.vy + dt * 4300);
           if (floor) f.vx = approach(f.vx,0,dt*2540);
         } else if (!f.wasAir && floor) {
           const advancing = f.p < f.strike.start;
-          f.vx = advancing ? f.face * ({ light: 242, heavy: 193, rise: 228 }[f.move] || 0) : 0;
+          f.vx = advancing ? f.face * ({ light: 242, rise: 228 }[f.move] || 0) : 0;
+          if (advancing && f.followKick && f.move==='rise' && (other.x-f.x)*f.face>142)
+            f.vx=f.face*505;
           if (f.move === 'unique' && f.id === 0 && Math.abs(other.x - f.x) > 108)
             f.vx = f.face * (advancing ? 1040 : f.p < .62 ? 215 : 0);
         }
@@ -307,6 +337,16 @@ export class Duel {
     while (f.queue.length) {
       const cmd = f.queue[0].move;
       if (!floor && !['light','heavy','dive'].includes(cmd)) break;
+      if (!floor && cmd==='heavy' && f.vy>0) {
+        // If we would touch down before extension, buffer a grounded kick.
+        // Include this step and the semi-implicit gravity term from physics().
+        const windup = moves.heavy.duration*kit.pace*kick.high;
+        const t = (Math.ceil(windup/dt)+1)*dt;
+        if (f.y+f.vy*t+G*t*(t+dt)/2>=FLOOR) {
+          f.queue[0].until = Math.max(f.queue[0].until,this.clock+t);
+          break;
+        }
+      }
       if (cmd === 'fire' && this.shots.some(s => s.i === f.i && !s.super)) break;
       f.queue.shift();
       if (cmd === 'dive' && floor) continue;
@@ -342,13 +382,20 @@ export class Duel {
 
   physics(f, dt) {
     f.x = clamp(f.x + dt * f.vx, WALL, WIDTH - WALL);
-    if (!grounded(f)) {
+    if (f.move==='spin') {
+      // A shorter, lower arc than a full jump, peaking at the second strike.
+      const y = FLOOR-turnHeight(f.p);
+      if (f.y<FLOOR && y===FLOOR) this.emit('land',f,1,'spin',f.x,FLOOR);
+      f.vy = y===FLOOR ? 0 : (y-f.y)/dt;
+      f.y = y;
+    } else if (!grounded(f)) {
       f.vy += G * dt;
       f.y += dt * f.vy;
       if (f.y >= FLOOR) {
         f.y = FLOOR;
         f.vy = 0;
-        if (f.action === 'fall' || f.action === 'jump') pose(f, 'land', .10);
+        if (f.action === 'fall' || f.action === 'jump' || (f.wasAir && f.move==='heavy'))
+          pose(f, 'land', .10);
         if (f.action === 'hit' && f.slam) this.emit('stomp',f,2,'slam',f.x,FLOOR);
         this.emit('land', f, 1, 'land', f.x, FLOOR);
       }
@@ -400,19 +447,21 @@ export class Duel {
   }
   series(f, b) {
     const chase = f.move === 'chase';
-    const windows = chase ? [.22, .435, .705] : [.26, .645];
+    const windows = chase ? chaseHits : spinHits;
     const index = f.count;
     if (index >= windows.length || f.p < windows[index]) return;
+    if (f.p > windows[index] + .095) { f.count++; return; }
     const dx = (b.x - f.x) * f.face;
-    if (dx < -10 || dx > f.strike.range || Math.abs(b.y - f.y) > (chase ? 135 : 111)) {
-      if (f.p > windows[index] + .095) f.count++;
-      return;
-    }
+    const reach = chase ? f.strike.range : (index?boots[f.id].turnX:boots[f.id].highX)+48;
+    const bootY = f.y - (index ? boots[f.id].turn : boots[f.id].high);
+    const misses = chase ? Math.abs(b.y-f.y)>135 : !inKickArc(b,bootY);
+    if (dx < -10 || dx > reach || misses) return;
     const end = ++f.count === windows.length;
     const damage = Math.round((chase ? (end ? 9 : 4) : (end ? 10 : 6)) * kits[f.id].power);
-    const y = b.y - (chase ? [118,135,97][index] : [143,124][index]);
+    const y = chase ? b.y - [118,boots[f.id].flying+18,97][index] :
+      clamp(bootY,opponentTop(b)+9,b.y-32);
     this.contact(f, b, f.move, damage, end ? 2 : 1,
-      end ? (chase ? 349 : 517) : (chase ? 265 : 127), end ? .41 : .32, y, f.face);
+      end ? (chase ? 349 : 517) : (chase ? 265 : 380), end ? .41 : chase ? .32 : .39, y, f.face);
   }
   strike(f, b) {
     if (!active(f)) return;
@@ -428,10 +477,14 @@ export class Duel {
     if (rise && !f.count) { f.count = 1; f.vy = -484; f.vx = f.face * 205; }
     if (f.landed || f.p > def.start + (rise ? .32 : .21)) return;
     const dx = (b.x - f.x) * f.face;
-    if (dx < -15 || dx > def.range + (f.id === 2 ? 9 : 0)) return;
-    const y = f.y - (f.move === 'dive' ? 32 : f.wasAir ? 62 : f.move === 'heavy' ? 145 : 120);
-    const top = b.y - (b.action === 'crouch' ? 116 : 200);
-    if (y + (rise ? 50 : 22) < top || y - (rise ? 137 : 29) > b.y - 12) return;
+    const reach = f.move==='heavy' ? (f.wasAir?boots[f.id].airX:boots[f.id].highX)+48 :
+      def.range + (f.id === 2 ? 9 : 0);
+    const guardReach = f.move==='heavy' && b.action==='guard' ? 12 : 0;
+    if (dx < -15 || dx > reach + guardReach) return;
+    const y = f.y - (f.move === 'heavy' ? boots[f.id][f.wasAir?'flying':'high'] :
+      f.move === 'dive' ? 32 : f.wasAir ? 62 : 120);
+    const top = opponentTop(b);
+    if (rise ? y+50<top || y-137>b.y-12 : !inKickArc(b,y)) return;
     const impact = clamp(y, top + 9, b.y - 32);
     const damage = Math.round(def.damage * kits[f.id].power);
     this.contact(f, b, f.move, damage, def.power, def.push, def.stun, impact, f.face);
@@ -460,7 +513,8 @@ export class Duel {
   }
   contact(f, b, move, damage, power, push, stun, y, sign) {
     if (b.invulnerable > 0) return false;
-    const x = b.x - sign * 32;
+    const kicking = move==='heavy'||move==='spin'||(move==='chase'&&f.count===2);
+    const x = b.x - sign * (kicking ? 10 : 32);
     const melee = ['light','heavy','rise','spin','dive','chase'].includes(move) || (move === 'unique' && f.id === 0);
     if (melee && b.id === 1 && b.move === 'unique' && b.p >= .08 && b.p <= .52) {
       b.counter = true;
@@ -512,6 +566,7 @@ export class Duel {
     gain(b, 4 + scaled * .78);
     if (power < 3) gain(f, move === 'fire' ? 5 : 8);
     pose(b, 'hit', stun);
+    b.reeling = move==='spin' && f.count===1;
     b.face = -sign;
     b.vx = sign * push;
     b.queue.length = 0;
