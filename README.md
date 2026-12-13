@@ -1,6 +1,6 @@
 # 灯影决
 
-[打开游戏](https://shilongxie.github.io/lantern-duel/?v=2.0)　·　[观看三名侠客的练习场演示（16 秒，无声）](https://shilongxie.github.io/lantern-duel/preview/duel.mp4)
+[打开游戏](https://shilongxie.github.io/lantern-duel/?v=2.1)　·　[观看三名侠客的练习场演示（16 秒，无声）](https://shilongxie.github.io/lantern-duel/preview/duel.mp4?v=2.0)
 
 横屏武侠格斗游戏。支持手机触控、键盘和单人对战电脑。场景、角色设计、动作、特效和音乐均为本项目制作。
 

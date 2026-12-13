@@ -14,6 +14,9 @@ button svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.8
 #backdrop:after{position:absolute;content:"";inset:0;background:linear-gradient(#0c0812e8,transparent 26%,transparent 69%,#04050bb5),radial-gradient(ellipse,transparent 52%,#10030c70)}
 .menu #backdrop:after{background:linear-gradient(#1d0b1787,#110d1b61 33%,#0808139e 70%,#070711f9),radial-gradient(ellipse,transparent 20%,#13091272)}
 #world{pointer-events:none;width:100%;height:100%}
+/* Keep frame-by-frame canvas updates from repainting the entire stage in WebKit. */
+#world,#arena,#backdrop{transform:translateZ(0);backface-visibility:hidden;will-change:transform}
+#world,#arena{contain:strict}
 #lobby{text-align:center;display:flex;align-items:center;flex-direction:column}
 #tools{position:absolute;inset:30px var(--inset) auto;display:flex;align-items:center;gap:15px;pointer-events:none}
 #tools button,#controls button,#stick{pointer-events:auto}
