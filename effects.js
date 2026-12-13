@@ -1,4 +1,4 @@
-import {kick, boots} from './kicks.js?v=3.1';
+import {kick, boots} from './kicks.js?v=3.2';
 // All effect lifetimes are in seconds. No gameplay state is changed here.
 const { PI, cos, sin, min, max, random, sqrt } = Math;
 const TAU = 2 * PI, sat = x => min(1, max(0, x));
@@ -275,22 +275,40 @@ function wake(c, points, from, to, width, offset, color, opacity) {
   c.restore();
 }
 function kickTrail(c, f, front) {
+  if(f.part){
+    const {pose,leg,time}=f.part;
+    if(!leg)return;
+    if(pose==='sweep'){
+      const t=(f.beat-.44)/.24;
+      if(front||t<=-1||t>=1)return;
+      const p=styles[f.id],a=-2.6+2.6*sat(t+1)+.82*max(0,t);
+      c.save();c.globalAlpha*=1-t*t;
+      c.translate(0,-19);c.scale(1,.205);
+      for(let j=0;j<3;j++)crescent(c,0,0,169-j*9,a,-2.6,53-j*21,p[1+j]);
+      c.restore();
+      return;
+    }
+    const turning=pose==='turn';
+    f={...f,move:turning?'spin':'heavy',wasAir:pose==='flying',
+       p:(turning?kick.turn:kick.high)+(f.beat-.44)*.88,duration:time};
+  }
   const spin=f.move==='spin', pursuit=f.move==='chase';
   if(!spin&&!pursuit&&f.move!=='heavy')return;
-  const turn=spin&&f.p>.45;
+  const turn=spin&&f.p>=kick.pivot;
+  const vault=f.vault&&!turn;
   if(front&&!turn)return;
   const flying=pursuit||f.wasAir;
-  const hit=turn?kick.turn:spin?kick.first:pursuit?kick.pursuit:kick.high;
-  const duration=turn?.385:spin?.21:pursuit?.147:.285;
+  const hit=turn?kick.turn:spin?kick.first:vault?kick.vault:pursuit?kick.pursuit:kick.high;
+  const duration=turn?.385:vault?(spin?.26:.315):pursuit?.147:.285;
   const t=(f.p-hit)*f.duration/duration;
   if(t<-.44||t>.56)return;
   const p=styles[f.id], foot=boots[f.id];
   const opacity=sat((t+.44)*4.5)*sat((.56-t)*2.5);
   const pts=[];
-  const h=turn?foot.turn:flying?foot.flying:foot.high;
-  const r=turn?foot.turnX:flying?foot.airX:foot.highX;
+  const h=turn?foot.turn:vault?foot.vault:flying?foot.flying:foot.high;
+  const r=turn?foot.turnX:vault?foot.vaultX:flying?foot.airX:foot.highX;
   // The head reaches the toe at impact. Let the thin end break away afterwards.
-  const head=sat(1+t/.44)+max(0,t)*.67;
+  const head=sat(1+t/.44)+max(0,t)*(vault&&f.id===0?1.95:.67);
   const tail=max(0,head-(turn?1.23:1)+max(0,t)*1.09);
   for(let j=0;j<=32;j++){
     const u=tail+(head-tail)*j/32;
@@ -299,6 +317,21 @@ function kickTrail(c, f, front) {
       const a=(u-1)*4.52;
       x=(r+20)*cos(a);
       y=-h+(front?50:60)*sin(a)+24*(u-1);
+    }else if(vault){
+      // The arc rolls over Feiling's head. Canglan spins horizontally,
+      // while Jingxue opens out from the centre of a split.
+      if(f.id===0){
+        const a=(1-u)*1.91;
+        x=-12+(r+20)*cos(a);
+        y=-h+155*sin(a);
+      }else if(f.id===1){
+        const a=(u-1)*3.67;
+        x=(r+11)*cos(a);
+        y=-h+73*sin(a)+19*(u-1);
+      }else{
+        x=(r+9)*(2*u-1);
+        y=-h+71*sin(PI*u);
+      }
     }else if(flying){
       x=r+8-252*(1-u);
       y=-h-70*(1-u)+31*sin(PI*u);
@@ -345,6 +378,23 @@ function kickTrail(c, f, front) {
 }
 
 function trail(c, f) {
+  if(f.part){
+    const part=f.part;
+    if(part.leg)return kickTrail(c,f,true);
+    if(part.pose==='slam')f={...f,move:'dive',p:f.beat};
+    else if(part.pose==='upper')f={...f,move:'rise',p:f.beat};
+    else if(part.pose!=='palm'){
+      const phase=sat((f.beat-.23)/.44), alpha=sin(PI*phase);
+      if(alpha<=0)return;
+      const x=part.reach-73*(1-sat(phase*2.3)), y=-part.height;
+      const p=styles[f.id];
+      c.globalAlpha*=alpha;
+      for(let i=-1;i<=1;i++)shard(c,x-10,y+9*i,PI+.13*i,i?48:73,i?3:6,p[i?2:1]);
+      glow(c,x,y,31,24,p[2],.87);
+      crescent(c,x-4,y,22,-1.48,2.96,6,p[3]);
+      return;
+    }
+  }
   const p = styles[f.id], phase = f.p;
   if (f.move === 'unique') return signature(c, f, p);
   if (f.move === 'spin' || f.move === 'heavy') return kickTrail(c,f,true);
@@ -484,7 +534,7 @@ export class Effects {
     if (!dust && !['hit','guard','super','ko'].includes(type) && e.move!=='slam') return;
     const palette = type === 'guard' ? (e.move === 'parry' ? gold : defend) :
       styles[e.move==='slam'?duel.fighters[1-e.i].id:f.id];
-    const kicking=e.move==='heavy'||e.move==='spin'||(e.move==='chase'&&f.count===2);
+    const kicking=f.part?.leg||e.move==='heavy'||e.move==='spin'||(e.move==='chase'&&f.count===2);
     if (!dust) this.flashes.push({
       ...e, palette, kicking, face: f.face, age: 0, life: type === 'super' || type === 'ko' ? .37 : e.power===1?.138:.21
     });

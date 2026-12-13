@@ -77,21 +77,52 @@ try {
   const later=await timer.innerText();
   const direct=new URL(url);
   direct.searchParams.set('practice','kicks');
+  // Check which art the live canvas actually draws, not just the input state.
+  await page.addInitScript(()=>{
+    const draw=CanvasRenderingContext2D.prototype.drawImage;
+    window.painted=[];
+    CanvasRenderingContext2D.prototype.drawImage=function(img,...args){
+      if(this.canvas.id==='world'&&img.src?.includes('-vault-')){
+        window.painted.push([img.src.split('/').pop().split('-')[0],...args.slice(0,2)]);
+      }
+      return draw.call(this,img,...args);
+    };
+  });
   await page.goto(direct.href,{waitUntil:'load',timeout:60000});
   await visible('#arena');
-  await visible('#lesson');
-  assert.match(await page.locator('#lesson').innerText(),/回风连环腿/);
+  await visible('#kickLab');
+  assert.match(await page.locator('#timer span').innerText(),/练招 3.2/);
+  await tap('#openMoves');
+  assert.equal(await page.locator('.directions tbody tr').count(),9);
+  await tap('#switchGuide');
+  await visible('.moves');
+  await tap('#dismiss');
+  await tap('#slow');
+  await page.waitForTimeout(180);
+  for(const [i,name] of ['feiling','canglan','jingxue'].entries()){
+    if(i>0)await tap('#swap');
+    await page.evaluate(()=>window.painted.length=0);
+    await tap('[data-key="heavy"]');
+    const rect=await page.evaluate(async i=>{
+      const {vaultAtlases}=await import('./vault-frames.js?v=3.2');
+      return vaultAtlases[i].frames[i===0?12:8];
+    },i);
+    await page.waitForFunction(([id,x,y])=>window.painted.some(([n,a,b])=>n===id&&a===x&&b===y),
+      [name,rect[0],rect[1]],{timeout:4500});
+    await capture(name);
+    await page.waitForTimeout(720);
+    assert.ok(await page.evaluate(()=>new Set(window.painted.map(row=>row.join(','))).size>=8));
+    check();
+  }
+  await tap('#slow');
+  await tap('#swap');
   await page.keyboard.down('ArrowRight');
   await tap('[data-key="heavy"]');
   await page.keyboard.up('ArrowRight');
-  await page.locator('#lesson').waitFor({state:'hidden',timeout:2500});
-  await page.waitForTimeout(440);
+  await page.waitForTimeout(560);
   await capture('turn');
   await tap('#reset');
-  await visible('#lesson');
-  await tap('[data-key="heavy"]');
-  await page.waitForTimeout(196);
-  await capture('high');
+  await visible('#kickLab');
   await tap('#pauseBtn');
   await tap('#helpOpt');
   await capture('guide');

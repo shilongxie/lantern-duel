@@ -1,5 +1,5 @@
-import {drawFighter} from './fighters.js?v=3.1';
-import {Effects} from './effects.js?v=3.1';
+import {drawFighter} from './fighters.js?v=3.2';
+import {Effects} from './effects.js?v=3.2';
 const tones=['#ff6840','#43f9ec','#cf9bff'];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const motes=Array.from({length:84},(_,i)=>({

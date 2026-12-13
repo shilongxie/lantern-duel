@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Duel } from '../engine.js';
+import { boots, kick } from '../kicks.js';
 import { Controls } from '../controls.js';
 
 function tick(d, frames = 1, keys = {}) {
@@ -81,7 +82,7 @@ test('inputs are facing-relative, allow diagonal rolls and expire when entered s
   tick(d, 2, { down: true });
   tick(d, 28);
   tick(d, 1, { right: true, light: true });
-  assert.equal(d.fighters[0].move, 'light');
+  assert.equal(d.fighters[0].move, 'dart');
 });
 
 test('ground, aerial, directional and movement actions resolve and return to idle', () => {
@@ -351,27 +352,61 @@ test('one tick of light hit stop accepts buffered attacks without advancing eith
   assert.equal(hitEvents(d).length,2);
 });
 
-test('the supporting foot stays planted, and the turn peaks on the second hit',()=>{
-  for(const player of [0,1,2])for(const sign of [-1,1])for(const spin of [true,false]){
+test('grounded back kicks stay planted while neutral and forward kicks lift above the floor',()=>{
+  for(const player of [0,1,2])for(const sign of [-1,1])for(const input of ['neutral','forward','back']){
     const d=spar({player}),[a,b]=d.fighters;
     a.x=640;b.x=640+sign*171;
     tick(d);
     const plant=[],contacts=[];
+    const dir=input==='forward'?sign:input==='back'?-sign:0;
     for(let n=0;n<85;n++){
-      tick(d,1,{heavy:!n,[sign===1?'right':'left']:spin&&!n});
-      const onFoot=spin?a.p>.2&&a.p<.43:a.p>.32&&a.p<.66;
-      if(a.move&&onFoot)plant.push(a.x);
-      if(d.events.splice(0).some(e=>e.type==='hit'))contacts.push(a.y);
+      tick(d,1,{heavy:!n,right:dir===1&&!n,left:dir===-1&&!n});
+      if(a.move&&a.p>.32&&a.p<.66&&input==='back')plant.push(a.x);
+      for(const e of d.events.splice(0))if(e.type==='hit'){
+        const boot = input==='back'?'high':contacts.length?'turn':'vault';
+        assert.ok(Math.abs((e.x-a.x)*sign-boots[player][boot+'X'])<12);
+        assert.ok(Math.abs(a.y-e.y-boots[player][boot])<=4);
+        contacts.push(a.y);
+      }
     }
-    assert.ok(plant.length>=5);
-    assert.equal(Math.max(...plant),Math.min(...plant));
-    assert.equal(contacts[0],530);
-    if(spin)assert.ok(contacts[1]>=476&&contacts[1]<477);
+    assert.equal(contacts.length,input==='forward'?2:1);
+    if(input==='back'){
+      assert.ok(plant.length>=5);
+      assert.equal(Math.max(...plant),Math.min(...plant));
+      assert.equal(contacts[0],530);
+    }else{
+      assert.ok(Math.abs(530-contacts[0]-boots[player].peak)<6);
+      if(input==='forward')assert.ok(contacts[1]>=476&&contacts[1]<477);
+    }
     assert.equal(a.y,530);
   }
 });
 
-test('the high opener can catch a jumping target but cannot hit an opponent ducking under it',()=>{
+test('a single down-forward diagonal cannot switch the kick to a hand technique',()=>{
+  for(const player of [0,1,2])for(const gap of [0,1,4,7]){
+    const d=spar({player});
+    tick(d,gap,{down:true,right:true});
+    tick(d,1,{down:true,right:true,heavy:true});
+    assert.equal(d.fighters[0].move,'reap');
+  }
+});
+
+test('a second single tap chains into the sweep even when entered during the first leap',()=>{
+  for(const player of [0,1,2])for(const gap of [8,12,16,21,25,27]){
+    const d=spar({player}),[a,b]=d.fighters;
+    b.x=a.x+140;
+    let max=0;
+    for(let n=0;n<100;n++){
+      tick(d,1,{heavy:n===0||n===gap});
+      max=Math.max(max,a.hits);
+    }
+    assert.deepEqual(hitEvents(d).map(e=>e.move),['heavy','spin']);
+    assert.equal(max,2);
+    assert.equal(a.action,'idle');
+  }
+});
+
+test('the jumping opener can catch a jumping target but cannot hit an opponent ducking under it',()=>{
   for(const player of [0,1,2])for(const jump of [true,false]){
     const d=spar({player});
     d.fighters[1].x=d.fighters[0].x+140;
@@ -393,14 +428,16 @@ test('a kick buffered just before landing uses the grounded animation without sl
       tick(d,1,{up:n===0,right:n<when,heavy:n===when});
       const a=d.fighters[0];
       if(a.action!=='heavy')continue;
+      assert.ok(!a.wasAir && a.vault);
+      if(!sawKick||a.p<=kick.takeoff||a.p>=kick.touchdown)assert.equal(a.y,530);
+      else assert.ok(a.y<530);
       sawKick=true;
-      assert.ok(!a.wasAir && a.y===530);
     }
     assert.ok(sawKick);
   }
 });
 
-test('a confirmed high kick links to the turning finish or rising strike without replaying the opener',()=>{
+test('a confirmed vault kick links to the turning finish or rising strike without replaying the opener',()=>{
   for(const player of [0,1,2])for(const spin of [true,false]){
     const d=spar({player}),[a,b]=d.fighters;
     b.x=a.x+140;

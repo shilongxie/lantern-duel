@@ -1,7 +1,7 @@
 const bindings = {
   ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
   ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',
-  KeyJ:'light',KeyK:'heavy',KeyU:'skill',KeyI:'super'
+  KeyJ:'light',KeyK:'heavy',KeyL:'both',KeyU:'skill',KeyI:'super'
 };
 const limit = (v,a,b) => Math.max(a,Math.min(b,v));
 
@@ -78,7 +78,7 @@ export class Controls {
   press(code,k){
     // A thumb can leave the stick in the same refresh as the attack tap.
     // Preserve the directions held at press time until the next step.
-    if(['light','heavy','skill','super'].includes(k)){
+    if(['light','heavy','both','skill','super'].includes(k)){
       const held=new Set(this.held.values());
       for(const dir of ['left','right','down','up'])
         if(this.axis[dir]||held.has(dir))this.pulses.add(dir);

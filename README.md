@@ -1,6 +1,6 @@
 # 灯影决
 
-[打开游戏](https://shilongxie.github.io/lantern-duel/?v=3.1)　·　[直接练腿法](https://shilongxie.github.io/lantern-duel/?v=3.1&practice=kicks)　·　[三名侠客腿法演示（16 秒，每秒 60 帧，无声）](https://shilongxie.github.io/lantern-duel/preview/duel.mp4?v=3.1)
+[打开游戏](https://shilongxie.github.io/lantern-duel/?v=3.2)　·　[直接练招](https://shilongxie.github.io/lantern-duel/?v=3.2&practice=moves)　·　[方向出招演示，16 秒](https://shilongxie.github.io/lantern-duel/preview/directions.mp4?v=3.2)　·　[新旧腿法对比，15 秒](https://shilongxie.github.io/lantern-duel/preview/duel.mp4?v=3.2)
 
 横屏武侠格斗游戏。支持手机触控、键盘和单人对战电脑。场景、角色设计、动作、特效和音乐均为本项目制作。
 
@@ -18,9 +18,25 @@
 | 沧澜 | 回澜式 | 抓住对方出拳或踢腿的瞬间反击 | 沧海龙吟 |
 | 惊雪 | 霜裂 | 震击前方地面，跳起可以躲开 | 雪落九霄 |
 
-## 操作
+## 方向出招表
 
-下表按面向右侧说明，换边后左右相反。手机左边是摇杆，右边是招式键。键盘用 WASD 或方向键移动，J 拳、K 脚、U 技、I 绝。
+左手推摇杆，右手点「拳」「脚」或紫色「拳脚」键。也可以同时按拳和脚。键盘用 WASD 或方向键移动，J 拳、K 脚、L 拳脚、U 技、I 绝。下表按面向右侧说明，换边后左右相反。
+
+| 方向 | 拳 | 脚 | 拳脚合击 |
+| --- | --- | --- | --- |
+| 原地 | 连按三次打出三连拳 | 角色专属腾空踢 | 拳腿连击 |
+| → | 飞身冲拳 | 回风连环腿 | 疾风三叠 |
+| ← | 退步气掌 | 高踢 | 燕返 |
+| ↑ | 角色对空技 | 凌空旋踢 | 挑空追击 |
+| ↓ | 伏虎拳 | 扫堂腿 | 破下盘 |
+| ↗ | 冲天拳 | 穿云飞踢 | 流星坠 |
+| ↖ | 踏风气掌 | 回身踢 | 鹰击长空 |
+| ↘ | 滑步双拳 | 扫腿接旋踢 | 地龙翻身 |
+| ↙ | 藏身拳 | 退步勾踢 | 回马连击 |
+
+[练招页](https://shilongxie.github.io/lantern-duel/?v=3.2&practice=moves)底部可直接换人、查出招表、切换半速。部分斜向招式会改变移动距离或起跳高度。直接推到斜角和先下再前是两种输入。上方向招式可以同按，也可以起跳后保持方向再出招。
+
+## 基础与连招
 
 | 动作 | 输入 |
 | --- | --- |
@@ -29,9 +45,10 @@
 | 防御 / 招架 | 按住后退 / 即将命中时按后退 |
 | 连击 | 近身连按三次拳 |
 | 追星落 | 三连拳或对空招式挑起对手后按脚 |
-| 高踢 | 单按脚，支撑脚站稳后斜上踢 |
-| 回风连环腿 | → ＋ 脚，先高踢再转身腾空横扫。高踢命中时输入前＋脚可直接接第二段 |
-| 空中飞踢 | 跳起后按脚，斜向下踢。临近落地时按脚会在站稳后高踢 |
+| 腾空踢 | 单按脚，绯翎使出倒挂金钩，沧澜使出旋风后蹬，惊雪使出双飞燕 |
+| 高踢 | 后 ＋ 脚，支撑脚站稳后斜上踢 |
+| 回风连环腿 | → ＋ 脚，先使出腾空踢，再转身横扫。也可以在第一脚命中后再次点脚接横扫 |
+| 空中飞踢 | 跳起后松开上方向再按脚，斜向下踢。临近落地时按脚会在站稳后起招 |
 | 坠云击 | 腾空后按技，向前下方重砸 |
 | 气劲 | ↓ → 拳，或单按技 |
 | 对空 | ↓ ← 拳，或 ↓ ＋ 技 |
@@ -51,13 +68,14 @@ python3 -m http.server 8789 --bind 127.0.0.1
 在另一个终端运行测试。
 
 ```sh
-node --test tests/engine.mjs tests/cels.mjs
+node --test tests/engine.mjs tests/cels.mjs tests/directions.mjs
+node tests/touch.mjs
 node tests/smoke.mjs http://127.0.0.1:8789/
 BROWSER=webkit node tests/smoke.mjs http://127.0.0.1:8789/
 ```
 
 ## 素材说明
 
-立绘、场景和战斗动作画帧使用图像生成工具制作。3.1 版为每名角色重绘三组腿法，每组 16 张完整姿势。高踢和腾空横扫共用开场动作，空中飞踢也用于追星落的第二击。游戏在开战前加载每名角色的基础与动作两张透明 WebP 图集，演示视频仅在点击时加载。
+立绘、场景和战斗动作画帧使用图像生成工具制作。3.2 版新增 153 张全身动作画帧，包括三人的腾空踢、扫腿、低位拳和飞身冲拳。两段演示视频均按 60 帧每秒录制，无声，仅在点击链接时加载。
 
-`frames.js` 和 `motion-frames.js` 记录每帧的裁切范围和脚底定位点。`cels.js` 按出招进度切换画帧，`kicks.js` 记录各角色靴尖的落点、腾空轨迹和命中时刻。战斗每秒模拟 60 步，渲染时根据屏幕刷新时间平滑移动人物和气劲的位置。游戏由 Canvas 绘制，声音由 Web Audio 实时合成。书法字采用 [Ma Shan Zheng](https://github.com/googlefonts/mashanzheng) 的本地子集，遵循 [SIL Open Font License 1.1](assets/OFL.txt)。
+`forms.js` 记录方向与按键组合，以及每段连招的动作、位移和命中参数。`frames.js`、`motion-frames.js`、`vault-frames.js` 和 `direction-frames.js` 记录每帧的裁切范围和脚底定位点。`cels.js` 按出招进度切换画帧，`kicks.js` 记录各角色靴尖的落点、腾空轨迹和命中时刻。战斗每秒模拟 60 步，渲染时根据屏幕刷新时间平滑移动人物和气劲的位置。游戏由 Canvas 绘制，声音由 Web Audio 实时合成。书法字采用 [Ma Shan Zheng](https://github.com/googlefonts/mashanzheng) 的本地子集，遵循 [SIL Open Font License 1.1](assets/OFL.txt)。

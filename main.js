@@ -1,19 +1,20 @@
-import {Duel} from './engine.js?v=3.1';
+import {directionRows,titles} from './forms.js?v=3.2';
+import {Duel} from './engine.js?v=3.2';
 import {AudioDirector} from './sound.js';
-import {layout,Controls} from './controls.js?v=3.1';
-import {Painter} from './paint.js?v=3.1';
-import {prepareFighters} from './fighters.js?v=3.1';
+import {layout,Controls} from './controls.js?v=3.2';
+import {Painter} from './paint.js?v=3.2';
+import {prepareFighters} from './fighters.js?v=3.2';
 
 const $=selector=>document.querySelector(selector);
 const stage=$('#stage'), canvas=$('#world');
-const kickPractice=new URLSearchParams(location.search).get('practice')==='kicks';
-if(kickPractice)$('#lesson').innerHTML='<b>回风连环腿</b>　→ ＋ 脚';
+const kickPractice=['moves','kicks'].includes(new URLSearchParams(location.search).get('practice'));
 const heroes=[
   {name:'绯翎',style:'迅捷',fire:'双燕回',rise:'凤起',unique:'穿云三叠',effect:'前冲连击',super:'流火千羽',color:'#ff8a68'},
   {name:'沧澜',style:'均衡',fire:'潮生掌',rise:'涌泉',unique:'回澜式',effect:'架招反击',super:'沧海龙吟',color:'#74e8d4'},
   {name:'惊雪',style:'刚猛',fire:'霜华印',rise:'破云',unique:'霜裂',effect:'踏地震击',super:'雪落九霄',color:'#e7bcff'}
 ];
-for(const hero of heroes)Object.assign(hero,{spin:'回风连环腿',chase:'追星落',dive:'坠云击'});
+heroes.forEach((hero,id)=>Object.assign(hero,titles,{rise:hero.rise,heavy:['倒挂金钩','旋风后蹬','双飞燕'][id],
+  spin:'回风连环腿',chase:'追星落',dive:'坠云击'}));
 const scenes=[['落霞渡','wharf'],['月照台','moon'],['雪梅峰','snow']];
 const position=id=>'--pos:'+id*50+'%;--tone:'+heroes[id].color;
 const audio=new AudioDirector();
@@ -21,6 +22,8 @@ const painter=new Painter(canvas);
 let view, duel=null, practice=false, popup='', phase='menu';
 let order=[0,1,2], rivals=[1,2,0], count=[0,0], clock=0, scene=0, trainingScene=0;
 let streak=0, topCombo=0, enabled=true, totalWins=0, series=0, sparring=false;
+let slow=false;
+const inKickLab=()=>kickPractice&&practice&&!sparring;
 try{enabled=localStorage.getItem('lantern.audio')!=='off';totalWins=Number(localStorage.getItem('lantern.wins'))||0;}catch{}
 let touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
 let last=performance.now(),debt=0,toastId;
@@ -86,8 +89,8 @@ function choose(id){
   if(phase!=='menu'||popup)return;
   if(order[0]===id)[order[1],order[2]]=[order[2],order[1]];
   else order=[id,...order.filter(i=>i!==id)];
-  showOrder();audio.play('pick',1,(id-1)*.6);
   $('#tip').textContent=order.map(i=>heroes[i].name).join('   ›   ')+'　·　点击调整顺序';
+  showOrder();audio.play('pick',1,(id-1)*.6);
 }
 cards.forEach((card,id)=>card.onclick=()=>choose(id));showOrder();
 function background(i){
@@ -139,7 +142,14 @@ function round(previous=null) {
   if(was===1){duel.fighters[1].hp=hp;duel.fighters[1].energy=prior.energy;}
   if(practice){
     duel.fighters[0].x=570;duel.fighters[1].x=710;
-    if(sparring)duel.think=function(){
+    if(inKickLab())duel.think=function(){
+      // Walk the target back into reach between attempts, never during a hit.
+      const [a,b]=this.fighters;
+      if(b.action==='hit'||a.action!=='idle'||a.hitTimer<0||this.shots.length)return {};
+      if(Math.abs(b.x-a.x)>165)return b.x>a.x?{left:true}:{right:true};
+      return {};
+    };
+    else if(sparring)duel.think=function(){
       const [a,b]=this.fighters;
       if(Math.abs(b.x-a.x)>169)return b.x>a.x?{left:true}:{right:true};
       return {heavy:(this.clock%1.75)<.09};
@@ -149,13 +159,26 @@ function round(previous=null) {
     duel.fighters[1].alt=duel.fighters[0].id===duel.fighters[1].id;
     message('第'+('一二三四五'[count[0]+count[1]])+'战',scenes[scene][0]);audio.play('round');
   }
-  $('#lesson').hidden=!practice||sparring;
+  $('#lesson').hidden=!practice||sparring||kickPractice;
+  $('#kickLab').hidden=!inKickLab();
   $('#toast').classList.remove('show');
   buildBars();updateBars();
 }
 $('#train').onclick=()=>start(true);
 $('#play').onclick=()=>start(false);
 $('#reset').onclick=()=>{if(!popup&&practice){audio.play('tap');round();}};
+$('#swap').onclick=()=>{
+  if(popup||!inKickLab())return;
+  order.push(order.shift());rivals=[order[1],order[2],order[0]];
+  $('#tip').textContent=order.map(i=>heroes[i].name).join('   ›   ')+'　·　点击调整顺序';
+  showOrder();audio.play('pick');round();
+};
+$('#slow').onclick=()=>{
+  slow=!slow;
+  $('#slow').textContent=slow?'原速':'慢放';
+  $('#slow').setAttribute('aria-pressed',String(slow));
+  audio.play('tap');
+};
 const sides=[$('#p0'),$('#p1')];
 let meters=[];
 function buildBars(){
@@ -168,7 +191,7 @@ function buildBars(){
       '<div class="hp"><div class="track"><i></i><b></b></div></div><div class="energy"><div class="track"><b></b></div></div><small>气满</small>';
     return {hp:el.querySelector('.hp b'),delay:el.querySelector('.hp i'),energy:el.querySelector('.energy b')};
   });
-  $('#timer span').textContent=practice?'练习场':scenes[scene][0];
+  $('#timer span').textContent=inKickLab()?'练招 3.2':practice?'练习场':scenes[scene][0];
 }
 function updateBars(){
   const text=practice?'∞':String(Math.ceil(duel.time)).padStart(2,'0');
@@ -208,27 +231,53 @@ function pause(){
     (practice?'<button class="quiet" id="switchMap">更换场景</button><button class="quiet" id="dummy">'+(sparring?'切换木人':'陪练还手')+'</button>':'')+'</div>',
     [['home','返回选人',menu],['restart','重新开始',()=>start(practice)],['resume','继续',resume,true]]);
   $('#helpOpt').onclick=guide;$('#soundOpt').onclick=toggleAudio;syncAudio();
-  if(practice)$('#switchMap').onclick=()=>{trainingScene=(trainingScene+1)%3;resume();background(trainingScene);$('#timer span').textContent=scenes[trainingScene][0];};
+  if(practice)$('#switchMap').onclick=()=>{trainingScene=(trainingScene+1)%3;resume();background(trainingScene);if(!inKickLab())$('#timer span').textContent=scenes[trainingScene][0];};
   if(practice)$('#dummy').onclick=()=>{sparring=!sparring;resume();round();};
 }
 function guide(){
+  const returnToPause=popup==='paused';
   const id=duel?duel.fighters[0].id:order[0],h=heroes[id];
   const moves=[
     ['移动 / 跳跃','摇杆或 W A S D'],['轻拳 / 重脚','拳 J　脚 K'],
     ['三连拳','近身连按三次拳'],['冲刺','快速连推两次方向'],
-    [h.chase,'三连拳或对空命中后按脚'],[h.spin,'→ ＋ 脚'],
+    [h.chase,'三连拳或对空命中后按脚'],[h.spin,'→ ＋ 脚 或 脚连按两次'],
     [h.dive,'空中按技'],['技能 / 满气绝招','键盘 U / I'],
-    ['高踢 / 飞踢','地面按脚 / 空中按脚'],['防御 / 招架','按后 / 命中瞬间按后'],
+    [h.heavy+' / 飞踢','单按脚 / 空中按脚'],['防御 / 招架','按后 / 命中瞬间按后'],
     [h.fire,'↓ → 拳　或　技'],[h.rise,'↓ ← 拳　或　↓ 技'],
     [h.unique+' · '+h.effect,'↓ → 脚 / → 技'],[h.super,'↓ → ↓ → 拳　或　绝']
   ];
-  modal('guide',h.name+' · 出招表',
+  const basics=
     '<div class="moves">'+moves.map(([k,v])=>'<div><b>'+k+'</b><span>'+v+'</span></div>').join('')+'</div>'+
-    '<p class="note">面向左侧时左右相反。高踢命中可接前＋脚。按住下＋脚蓄气，满气可接绝招。</p>'+
-    '<p class="note">三人轮流上场，胜者回复 12 点体力并保留气力。先击败对方三人即胜。</p>',
-    [['dismiss','返回',()=>duel?pause():close(),true]]);
+    '<p class="note">面向左侧时左右相反。后＋脚高踢。第一脚命中再按脚接横扫。按住下＋脚蓄气。</p>'+
+    '<p class="note">三人轮流上场，胜者回复 12 点体力并保留气力。先击败对方三人即胜。</p>';
+  const nameOf=label=>label==='腾空踢'?h.heavy:label==='升龙'?h.rise:label;
+  // Use the same arrow at every angle. Some mobile fonts shrink diagonal arrows.
+  function directionIcon(dir){
+    const turn='→↘↓↙←↖↑↗'.indexOf(dir);
+    if(turn<0)return dir;
+    const label=['前','前下','下','后下','后','后上','上','前上'][turn];
+    return '<svg viewBox="0 0 24 24" role="img" aria-label="'+label+'"><title>'+dir+'</title>'+
+      '<path transform="rotate('+turn*45+' 12 12)" d="M3 12h18m-7-7 7 7-7 7"/></svg>';
+  }
+  const directions=
+    '<table class="directions"><caption>面向右侧出招，换边后左右相反</caption>'+
+    '<thead><tr><th scope="col">方向</th><th scope="col">拳 <kbd>J</kbd></th>'+
+    '<th scope="col">脚 <kbd>K</kbd></th><th scope="col">拳脚 <kbd>L</kbd></th></tr></thead><tbody>'+
+    directionRows.map(([dir,...labels])=>
+      '<tr><th scope="row">'+directionIcon(dir)+'</th>'+
+      labels.map(label=>'<td>'+nameOf(label)+'</td>').join('')+'</tr>'
+    ).join('')+'</tbody></table>'+
+    '<p class="note">按「拳脚」或 L 合击，也可同时按拳和脚。按住 ↓ ＋ 脚蓄气。</p>';
+  function show(byDirection){
+    const keepFocus=$('#switchGuide')?.matches(':focus-visible');
+    modal('guide',h.name+' · '+(byDirection?'方向出招表':'基础与连招'),byDirection?directions:basics,
+      [['switchGuide',byDirection?'基础与连招':'方向出招表',()=>show(!byDirection)],
+       ['dismiss','返回',returnToPause?pause:close,true]]);
+    if(keepFocus)$('#switchGuide').focus();
+  }
+  show(true);
 }
-$('#manual').onclick=()=>{audio.play('tap');guide();};
+$('#openMoves').onclick=$('#manual').onclick=()=>{audio.play('tap');guide();};
 $('#pauseBtn').onclick=pause;
 function finish(won){
   phase='end';audio.scene('end');audio.play(won?'win':'lose');
@@ -240,7 +289,7 @@ function finish(won){
 }
 function escape(){
   if(popup==='end')return menu();
-  if(popup==='guide')return duel?pause():close();
+  if(popup==='guide')return $('#dismiss').click();
   if(popup==='paused')return resume();
   if(duel)pause();
 }
@@ -282,7 +331,7 @@ function simulate(dt){
   for(const e of duel.events.splice(0)){
     if(e.type==='empty'){notify('气力不足，按住 ↓ 和脚蓄气');continue;}
     painter.emit(e,duel,heroes);
-    if(practice&&e.i===0&&e.type==='skill'&&e.move===(kickPractice?'spin':'chase'))$('#lesson').hidden=true;
+    if(practice&&e.i===0&&e.type==='skill'&&e.move==='chase')$('#lesson').hidden=true;
     audio.play(e.type==='stomp'?'land':e.type,e.power,(e.x-640)/950);
   }
   topCombo=Math.max(topCombo,duel.fighters[0].hits);
@@ -300,7 +349,7 @@ function simulate(dt){
   }
 }
 function render(now){
-  const delta=Math.min(.067,Math.max(0,(now-last)/1000));last=now;
+  const delta=Math.min(.067,Math.max(0,(now-last)/1000))*(slow && duel && inKickLab() ? .5 : 1);last=now;
   if(!popup){
     if(duel){
       debt+=delta;

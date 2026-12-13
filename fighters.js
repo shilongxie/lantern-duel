@@ -1,8 +1,13 @@
 import {atlases as base} from './frames.js?v=2.0';
-import {motionAtlases} from './motion-frames.js?v=3.1';
-import {frameFor, MOTION_START, MOTION_COUNT} from './cels.js?v=3.1';
+import {motionAtlases} from './motion-frames.js?v=3.2';
+import {vaultAtlases} from './vault-frames.js?v=3.2';
+import {directionAtlases} from './direction-frames.js?v=3.2';
+import {frameFor, MOTION_START, MOTION_COUNT, VAULT_START, VAULT_COUNTS, DIRECTION_START, DIRECTION_COUNT} from './cels.js?v=3.2';
 
-const atlases=base.concat(motionAtlases);
+const atlases=base.concat(motionAtlases,vaultAtlases,directionAtlases);
+const expected=[...base.map(()=>MOTION_START),...motionAtlases.map(()=>MOTION_COUNT),
+  ...VAULT_COUNTS,...directionAtlases.map(()=>DIRECTION_COUNT)];
+const starts=[0,MOTION_START,VAULT_START,DIRECTION_START];
 const sheets=[], pending=[], palette=new Map();
 function loadOne(id){
   if(sheets[id])return Promise.resolve();
@@ -15,7 +20,7 @@ function loadOne(id){
       try {
         await image.decode?.();
         const cells=atlases[id].frames;
-        if(cells.length!==(id<base.length?MOTION_START:MOTION_COUNT)||cells.some(([x,y,w,h])=>
+        if(cells.length!==expected[id]||cells.some(([x,y,w,h])=>
           w<=0||h<=0||x<0||y<0||x+w>image.naturalWidth||y+h>image.naturalHeight))
           throw new Error('Invalid frame bounds');
         sheets[id]=image;
@@ -65,9 +70,10 @@ function alternate(id,key,rect,sheet){
   return cel;
 }
 export function drawFighter(ctx,f){
-  const key=frameFor(f), motion=key>=MOTION_START;
-  const index=motion?base.length+f.id:f.id;
-  const rect=atlases[index].frames[motion?key-MOTION_START:key];
+  const key=frameFor(f);
+  const group=key>=DIRECTION_START?3:key>=VAULT_START?2:key>=MOTION_START?1:0;
+  const index=f.id+group*base.length;
+  const rect=atlases[index].frames[key-starts[group]];
   const [x,y,w,h,dx,dy]=rect;
   if(f.alt&&f.i===1)ctx.drawImage(alternate(f.id,key,rect,sheets[index]),dx,dy);
   else ctx.drawImage(sheets[index],x,y,w,h,dx,dy,w,h);

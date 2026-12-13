@@ -1,8 +1,26 @@
 // Every key is a complete painting. Timing follows the simulation, including
 // hit stop. Use shared hand-off cels at the boundaries between linked punches.
-import {kick} from './kicks.js?v=3.1';
+import {kick,opener} from './kicks.js?v=3.2';
 export const MOTION_START=84;
 export const MOTION_COUNT=112;
+export const VAULT_START=MOTION_START+MOTION_COUNT;
+export const VAULT_COUNTS=[25,16,16];
+export const DIRECTION_START=VAULT_START+Math.max(...VAULT_COUNTS);
+export const DIRECTION_COUNT=32;
+// The backflip needs more drawings around the inversion. All three sequences
+// land on the same simulation beats for the short and the linked versions.
+const vaultTimes=[
+  [0,.033,.067,.101,.135,.168,.201,.235,.27,.305,.34,.375,
+   kick.vault,.479,.516,.55,.586,.62,.654,.69,.725,.757,kick.touchdown,.852,.926],
+  [0,.054,.111,.168,.22,.27,.32,.365,
+   kick.vault,.502,.568,.626,.695,kick.touchdown,.851,.926]
+];
+function vaultFrame(id,p){
+  const times=vaultTimes[id===0?0:1];
+  let i=times.length-1;
+  while(i && p<times[i])i--;
+  return VAULT_START+i;
+}
 const m=n=>MOTION_START+n;
 const high=n=>m(16+n), turn=n=>m(80+n), air=n=>m(96+n);
 const tracks={
@@ -13,12 +31,10 @@ const tracks={
   kick:  [[0,high(0)],[.05,high(1)],[.11,high(2)],[.185,high(3)],[.25,high(4)],[.31,high(5)],
           [.37,high(6)],[.411,high(7)],[kick.high,high(8)],[.542,high(9)],[.61,high(10)],
           [.665,high(11)],[.73,high(12)],[.795,high(13)],[.86,high(14)],[.93,high(15)]],
-  spin:  [[0,high(0)],[.036,high(1)],[.07,high(2)],[.104,high(3)],[.138,high(4)],[.169,high(5)],
-          [.2,high(6)],[.23,high(7)],[kick.first,high(8)],[.306,high(9)],[.34,high(10)],
-          [.37,high(11)],[.397,high(12)],[.425,turn(0)],[.452,turn(1)],[.48,turn(2)],
-          [.51,turn(3)],[.546,turn(4)],[.58,turn(5)],[.615,turn(6)],[.648,turn(7)],
-          [kick.turn,turn(8)],[.743,turn(9)],[.78,turn(10)],[.811,turn(11)],[.848,turn(12)],
-          [kick.land,turn(13)],[.927,turn(14)],[.963,turn(15)]],
+  spin:  [[kick.pivot,turn(0)],[.478,turn(1)],[.507,turn(2)],[kick.lift,turn(3)],
+          [.566,turn(4)],[.6,turn(5)],[.637,turn(6)],[.672,turn(7)],
+          [kick.turn,turn(8)],[.765,turn(9)],[.8,turn(10)],[.835,turn(11)],[.868,turn(12)],
+          [kick.land,turn(13)],[.935,turn(14)],[.969,turn(15)]],
   chase: [[0,m(52)],[.055,m(53)],[.108,m(56)],[.151,80],[.183,81],[.21,82],[.28,83],
           [.315,air(2)],[.346,air(4)],[.378,air(5)],[.408,air(6)],[kick.pursuit,air(8)],
           [.479,air(10)],[.51,air(12)],[.54,m(56)],[.58,m(57)],[.62,m(58)],
@@ -57,17 +73,39 @@ const frameIn=(track,p)=>{
 
 // Jingxue connects on the rising diagonal, then carries the kick overhead.
 // Canglan turns the heel back through the lower diagonal before folding.
-function highFrame(f,p,spin){
-  const at=spin?kick.first:kick.high;
-  if(f.id===2 && p>=at-.05 && p<(spin?.37:.67)){
-    const t=(p-at)/(spin?.11:.21);
+function highFrame(f,p){
+  const at=kick.high;
+  if(f.id===2 && p>=at-.05 && p<.67){
+    const t=(p-at)/.21;
     return high(t<0?6:t<.27?7:t<.49?8:t<.7?9:t<.85?8:10);
   }
-  if(f.id===1 && !spin && p>=.626 && p<.706)return high(p<.665?8:7);
-  return frameIn(spin?tracks.spin:tracks.kick,p);
+  if(f.id===1 && p>=.626 && p<.706)return high(p<.665?8:7);
+  return frameIn(tracks.kick,p);
+}
+
+// All linked attacks reach their key pose on the same local beat.
+function partFrame(f){
+  const t=f.beat, pose=f.part.pose;
+  const at=peak=>t<.44?t*peak/.44:peak+(t-.44)*(1-peak)/.56;
+  const wide=t<.44?Math.floor(8*t/.44):t<.54?8:Math.min(15,9+Math.floor(7*(t-.54)/.46));
+  const short=t<.44?Math.floor(4*t/.44):t<.56?4:Math.min(7,5+Math.floor(3*(t-.56)/.44));
+  switch(pose){
+    case 'sweep': return DIRECTION_START+wide;
+    case 'low': return DIRECTION_START+16+short;
+    case 'dart': return DIRECTION_START+24+short;
+    case 'high': return highFrame(f,at(kick.high));
+    case 'turn': return turn(wide);
+    case 'flying': return air(wide);
+    case 'jab': return frameIn(tracks.jab,at(.30));
+    case 'upper': return frameIn(tracks.upper,at(.325));
+    case 'slam': return frameIn(tracks.dive,at(.405));
+    case 'palm': return frameIn(tracks.fire,t);
+    default: throw Error('Unknown strike '+pose);
+  }
 }
 
 export function frameFor(f){
+  if(f.part)return partFrame(f);
   const p=Math.min(1,Math.max(0,f.p||0));
   switch(f.action){
     case 'idle': return idle[Math.floor(p*idle.length)%idle.length];
@@ -84,9 +122,9 @@ export function frameFor(f){
       if(f.wasAir)return frameIn(tracks.diving,p);
       return frameIn(f.combo===3?tracks.upper:f.combo===2?tracks.cross:tracks.jab,p);
     }
-    case 'heavy': return f.wasAir?frameIn(tracks.flying,p):highFrame(f,p,false);
+    case 'heavy': return f.wasAir?frameIn(tracks.flying,p):f.vault?vaultFrame(f.id,p):highFrame(f,p);
     case 'special': {
-      if(f.move==='spin')return highFrame(f,p,true);
+      if(f.move==='spin')return p<kick.pivot?vaultFrame(f.id,p/opener):frameIn(tracks.spin,p);
       if(f.move!=='unique')return frameIn(tracks[f.move],p);
       const skill=f.id===0?tracks.rush:f.id===2?tracks.stomp:f.counter?tracks.catch:tracks.miss;
       return frameIn(skill,p);

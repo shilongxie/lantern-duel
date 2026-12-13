@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Duel} from '../engine.js';
-import {frameFor, MOTION_START, MOTION_COUNT} from '../cels.js';
+import {frameFor, MOTION_START, MOTION_COUNT, VAULT_START, VAULT_COUNTS, DIRECTION_START, DIRECTION_COUNT} from '../cels.js';
+import {directionAtlases} from '../direction-frames.js';
+import {vaultAtlases} from '../vault-frames.js';
 import {atlases} from '../frames.js';
 import {motionAtlases} from '../motion-frames.js';
 import {readFileSync} from 'node:fs';
@@ -9,16 +11,18 @@ import {readFileSync} from 'node:fs';
 test('each hero has a complete WebP atlas with isolated, in-bounds cels',()=>{
   assert.equal(atlases.length,3);
   assert.equal(motionAtlases.length,3);
-  for(const [idx,{url,frames}] of [...atlases,...motionAtlases].entries()){
+  assert.equal(vaultAtlases.length,3);
+  assert.equal(directionAtlases.length,3);
+  for(const [idx,{url,frames}] of [...atlases,...motionAtlases,...vaultAtlases,...directionAtlases].entries()){
     const data=readFileSync(new URL('../'+url,import.meta.url));
     assert.equal(data.toString('ascii',8,16),'WEBPVP8X');
     const width=data.readUIntLE(24,3)+1,height=data.readUIntLE(27,3)+1;
-    const motion=idx>=3;
-    assert.equal(frames.length,motion?MOTION_COUNT:MOTION_START);
+    const motion=idx>=3,vault=idx>=6;
+    assert.equal(frames.length,idx>=9?DIRECTION_COUNT:vault?VAULT_COUNTS[idx-6]:motion?MOTION_COUNT:MOTION_START);
     for(const [i,[x,y,w,h,dx,dy]] of frames.entries()){
       assert.ok(x>=0&&y>=0&&x+w<=width&&y+h<=height);
       assert.ok(w>40&&h>40&&w<400&&h<320);
-      const air=motion&&((i>=34&&i<=37)||(i>=51&&i<=54)||(i>=56&&i<=61)||i>=96);
+      const air=vault||motion&&((i>=34&&i<=37)||(i>=51&&i<=54)||(i>=56&&i<=61)||i>=96);
       assert.ok(dx<0&&dx+w>0&&Math.abs(dy+h)<=(air?85:35),'foot anchor '+url+' '+i);
       for(const [a,b,c,d] of frames.slice(0,i))assert.ok(x+w<a||a+c<x||y+h<b||b+d<y);
     }
@@ -27,7 +31,8 @@ test('each hero has a complete WebP atlas with isolated, in-bounds cels',()=>{
 
 test('strike poses coincide with the engine’s first impact, including hit stop',()=>{
   for(let player=0;player<3;player++){
-    for(const [buttons,expect] of [[{light:true},87],[{heavy:true},player===2?107:108],[{skill:true},151],
+    for(const [buttons,expect] of [[{light:true},87],[{left:true,heavy:true},player===2?107:108],
+       [{heavy:true},VAULT_START+(player===0?12:8)],[{skill:true},151],
        [{down:true,skill:true},135],[{super:true},160],[{right:true,skill:true},[65,70,69][player]]]){
       const duel=new Duel({player,cpu:2,energy:100});
       const [a,b]=duel.fighters;
@@ -58,7 +63,8 @@ test('aerial attacks, defensive actions, reversals, endings and movement have de
           const f={id,action,move,combo:1+v%3,counter:v>2,p:n/60,wasAir:v>2,duration:.4,
             keys:{down:v===1},vx:v%2?-330:330};
           const frame=frameFor(f);
-          assert.ok(Number.isInteger(frame)&&(frame<MOTION_START?atlases[id].frames[frame]:
+          assert.ok(Number.isInteger(frame)&&(frame>=VAULT_START?vaultAtlases[id].frames[frame-VAULT_START]:
+            frame<MOTION_START?atlases[id].frames[frame]:
             motionAtlases[id].frames[frame-MOTION_START]));
           used.add(frame);
         }
@@ -81,23 +87,25 @@ test('each contact in a pursuit and spinning kick has its own painted impact cel
       if(a.move)shown.add(frameFor(a));
       if(d.events.splice(0).some(e=>e.type==='hit'))impacts.push(frameFor(a));
     }
-    assert.deepEqual(impacts,spin?[player===2?107:108,172]:[87,91,96,82,188,144]);
+    assert.deepEqual(impacts,spin?[VAULT_START+(player===0?12:8),172]:[87,91,96,82,188,144]);
     assert.ok(shown.size>=(spin?29:35));
   }
 });
 
-test('each high kick and aerial kick uses a full sixteen poses in a 60 Hz pass',()=>{
-  for(const id of [0,1,2])for(const wasAir of [true,false]){
+test('tap, back + kick, and jumping kick draw three separate full sequences at 60 Hz',()=>{
+  for(const id of [0,1,2])for(const kind of ['air','back','vault']){
     const d=new Duel({player:id,practice:true});
     const [a,b]=d.fighters;
     b.x=1100;
-    if(wasAir)for(let i=0;i<10;i++)d.step(1/60,{up:!i});
+    if(kind==='air')for(let i=0;i<10;i++)d.step(1/60,{up:!i});
     const frames=new Set();
     for(let i=0;i<44;i++){
-      d.step(1/60,{heavy:!i});
+      d.step(1/60,{heavy:!i,left:kind==='back'&&!i});
       if(a.move==='heavy')frames.add(frameFor(a));
     }
-    assert.deepEqual([...frames],Array.from({length:16},(_,i)=>(wasAir?180:100)+i));
+    const start=kind==='vault'?VAULT_START:kind==='air'?180:100;
+    const length=kind==='vault'?VAULT_COUNTS[id]:16;
+    assert.deepEqual([...frames],Array.from({length},(_,i)=>start+i));
   }
 });
 
