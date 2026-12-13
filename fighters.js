@@ -1,6 +1,8 @@
-import {atlases} from './frames.js?v=2.0';
-import {frameFor} from './cels.js?v=2.0';
+import {atlases as base} from './frames.js?v=2.0';
+import {motionAtlases} from './motion-frames.js?v=3.0';
+import {frameFor, MOTION_START} from './cels.js?v=3.0';
 
+const atlases=base.concat(motionAtlases);
 const sheets=[], pending=[], palette=new Map();
 function loadOne(id){
   if(sheets[id])return Promise.resolve();
@@ -13,7 +15,7 @@ function loadOne(id){
       try {
         await image.decode?.();
         const cells=atlases[id].frames;
-        if(cells.length!==84||cells.some(([x,y,w,h])=>
+        if(cells.length!==(id<base.length?MOTION_START:80)||cells.some(([x,y,w,h])=>
           w<=0||h<=0||x<0||y<0||x+w>image.naturalWidth||y+h>image.naturalHeight))
           throw new Error('Invalid frame bounds');
         sheets[id]=image;
@@ -37,14 +39,14 @@ export async function prepareFighters(progress){
 // In mirror matches change just the costume dyes, keeping faces and hair intact.
 // Cache only used frames from the current opponent, not three additional atlases.
 let opponent=-1;
-function alternate(id,key,rect){
+function alternate(id,key,rect,sheet){
   if(opponent!==id){palette.clear();opponent=id;}
   if(palette.has(key))return palette.get(key);
   const [x,y,w,h]=rect;
   const cel=document.createElement('canvas');
   cel.width=w;cel.height=h;
   const c=cel.getContext('2d',{willReadFrequently:true});
-  c.drawImage(sheets[id],x,y,w,h,0,0,w,h);
+  c.drawImage(sheet,x,y,w,h,0,0,w,h);
   const image=c.getImageData(0,0,w,h),pixels=image.data;
   for(let i=0;i<pixels.length;i+=4){
     if(pixels[i+3]<16)continue;
@@ -63,8 +65,10 @@ function alternate(id,key,rect){
   return cel;
 }
 export function drawFighter(ctx,f){
-  const key=frameFor(f), rect=atlases[f.id].frames[key];
+  const key=frameFor(f), motion=key>=MOTION_START;
+  const index=motion?base.length+f.id:f.id;
+  const rect=atlases[index].frames[motion?key-MOTION_START:key];
   const [x,y,w,h,dx,dy]=rect;
-  if(f.alt&&f.i===1)ctx.drawImage(alternate(f.id,key,rect),dx,dy);
-  else ctx.drawImage(sheets[f.id],x,y,w,h,dx,dy,w,h);
+  if(f.alt&&f.i===1)ctx.drawImage(alternate(f.id,key,rect,sheets[index]),dx,dy);
+  else ctx.drawImage(sheets[index],x,y,w,h,dx,dy,w,h);
 }

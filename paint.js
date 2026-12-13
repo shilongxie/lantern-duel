@@ -1,5 +1,5 @@
-import {drawFighter} from './fighters.js?v=2.0';
-import {Effects} from './effects.js?v=2.0';
+import {drawFighter} from './fighters.js?v=3.0';
+import {Effects} from './effects.js?v=3.0';
 const tones=['#ff6840','#43f9ec','#cf9bff'];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const motes=Array.from({length:84},(_,i)=>({
@@ -50,23 +50,40 @@ export class Painter {
   }
   reset(){
     this.fx=new Effects();this.shake=0;this.zoom=1;this.x=640;this.moves=[null,null];
-    this.shade=0;
+    this.shade=0;this.lift=0;this.previous=new WeakMap();
+  }
+  // Smooth the path of each sprite on displays that refresh between simulation
+  // steps. Pose changes and hit stop stay locked to the combat timeline.
+  capture(duel){
+    for(const list of [duel.fighters,duel.shots])for(const actor of list){
+      let pos=this.previous.get(actor);
+      if(!pos)this.previous.set(actor,pos={});
+      pos.x=actor.x;pos.y=actor.y;
+    }
+  }
+  interpolate(actor,alpha){
+    const pos=this.previous.get(actor);
+    if(!pos||(pos.x===actor.x&&pos.y===actor.y))return actor;
+    return {...actor,x:pos.x+(actor.x-pos.x)*alpha,y:pos.y+(actor.y-pos.y)*alpha};
   }
   emit(e,duel,characters){
     this.fx.emit(e,duel);
-    if(e.type==='hit'||e.type==='ko')this.shake=Math.max(this.shake,e.power*2.5);
+    if(e.type==='hit'||e.type==='ko'||e.move==='slam')
+      this.shake=Math.max(this.shake,e.power===1?1.1:e.power===2?4.1:5.5);
     const i=e.i, ch=characters[duel.fighters[i].id];
     if(e.type==='super')this.shade=.36;
     if(e.type==='skill'||e.type==='super')this.moves[i]={title:ch[e.move],life:.8,ult:e.type==='super'};
     if(e.type==='guard'&&e.move==='parry')this.moves[1-i]={title:'精准招架',life:.72};
   }
-  draw(dt,w,duel,scene){
+  draw(dt,w,duel,scene,alpha=1){
     const c=this.ctx;
     c.clearRect(0,0,w,720);
     this.time+=dt;
     const t=this.time;
     drift(c,t,w,scene);
     if(!duel)return;
+    duel={fighters:duel.fighters.map(f=>this.interpolate(f,alpha)),
+      shots:duel.shots.map(s=>this.interpolate(s,alpha)),winner:duel.winner};
     const [a,b]=duel.fighters;
     this.fx.update(dt);
     this.shake=Math.max(0,this.shake-dt*37);
@@ -77,10 +94,12 @@ export class Painter {
     // Ease the camera in for close exchanges, leaving room for aerial attacks.
     const goal=clamp(1.25-(Math.abs(a.x-b.x)/4200)-(530-Math.min(a.y,b.y))/1350,1,1.2);
     this.zoom+=(goal-this.zoom)*(1-Math.exp(-dt*6));
+    const elevation=530-Math.min(a.y,b.y);
+    this.lift+=(clamp((elevation-48)*.49,0,96)-this.lift)*(1-Math.exp(-dt*12));
     const edge=640/this.zoom;
     this.x+=(clamp((a.x+b.x)/2,edge,1280-edge)-this.x)*(1-Math.exp(-dt*8));
     c.save();
-    c.translate(w/2+this.shake*Math.sin(t*153),541+this.shake*.6*Math.cos(t*121));
+    c.translate(w/2+this.shake*Math.sin(t*153),541+this.lift+this.shake*.6*Math.cos(t*121));
     c.scale(this.zoom,this.zoom);c.translate(-this.x,-530);
     shadow(c,a);shadow(c,b);
     this.fx.behind(c,duel,t);

@@ -10,11 +10,14 @@ const kits = [
   { walk: 291, pace: 1.11, power: 1.13, wave: 547, radius: 44, pulses: 1, damage: 15, burst: 2 }
 ];
 const moves = {
-  jab:    { duration: .265, start: .32, damage: 5,  range: 150, push: 84,  stun: .244, power: 1 },
-  cross:  { duration: .285, start: .32, damage: 6,  range: 164, push: 95,  stun: .278, power: 1 },
-  finish: { duration: .385, start: .32, damage: 8,  range: 180, push: 430, stun: .345, power: 2 },
+  jab:    { duration: .265, start: .32, damage: 5,  range: 150, push: 84,  stun: .289, power: 1 },
+  cross:  { duration: .285, start: .32, damage: 6,  range: 164, push: 95,  stun: .31, power: 1 },
+  finish: { duration: .404, start: .34, damage: 8,  range: 180, push: 363, stun: .58, power: 2 },
   heavy:  { duration: .478, start: .46, damage: 13, range: 201, push: 497, stun: .365, power: 2 },
-  rise:   { duration: .555, start: .38, damage: 15, range: 171, push: 396, stun: .475, power: 2 },
+  rise:   { duration: .555, start: .38, damage: 15, range: 171, push: 369, stun: .62, power: 2 },
+  spin:   { duration: .645, start: .26, range: 209 },
+  chase:  { duration: .615, start: .22, range: 189 },
+  dive:   { duration: .428, start: .42, damage: 14, range: 171, push: 340, stun: .39, power: 2 },
   fire:   { duration: .614, start: .38, power: 2 },
   super:  { duration: .865, start: .38, power: 3 }
 };
@@ -26,6 +29,8 @@ const signatures = [
 const attacks = ['light', 'heavy', 'special'];
 const active = f => attacks.includes(f.action);
 const grounded = f => f.y >= FLOOR && f.vy >= 0;
+const launcher = f => f.move === 'rise' || (f.move === 'light' && f.combo === 3 && !f.wasAir);
+const canPursue = (f,b) => launcher(f) && f.confirmed && b.action === 'hit' && !grounded(b);
 
 function fighter(id, i, hp, energy) {
   return {
@@ -33,7 +38,7 @@ function fighter(id, i, hp, energy) {
     action: 'idle', age: 0, duration: 1, p: 0, move: '', combo: 1, hits: 0,
     keys: {}, axis: 0, directions: [], tapTime: -1, tapDir: 0,
     blockUntil: -1, guardLock: 0, queue: [], hitTimer: 0, chainTime: 0, nextCombo: 1,
-    count: 0, landed: false, strike: null, invulnerable: 0, dashDir: 1, wasAir: false
+    count: 0, landed: false, confirmed: false, strike: null, invulnerable: 0, dashDir: 1, wasAir: false
   };
 }
 
@@ -43,7 +48,8 @@ function pose(f, action, duration = 1) {
   f.duration = duration;
   f.move = '';
   f.counter = false;
-  f.landed = false;
+  f.slam = f.fallFromDive = false;
+  f.confirmed = f.landed = false;
   f.strike = null;
 }
 function locomotion(f, action, duration) {
@@ -88,6 +94,7 @@ export class Duel {
       return ai.keys = keys;
     };
     if (b.action === 'hit' || b.action === 'parry') return act({}, .09);
+    if (canPursue(b,a) && level > 1 && rng() < level * .15) return act({ heavy:true }, .32);
     if (!grounded(b) && !active(b)) {
       if (b.vy > 0 && d < 201) return act({ heavy: true, [forward]: true }, .21);
       return act({ [forward]: true }, .10);
@@ -109,6 +116,7 @@ export class Duel {
     if (grounded(b) && d < (b.id === 1 ? 195 : 298) && rng() < .04 + .031 * level)
       return act({ [forward]: true, skill: true }, .36);
     if (d > 205) {
+      if (d < 316 && rng() < .07 * level) return act({ [forward]:true, heavy:true }, .55);
       if (d > 350 && rng() < .12 + level * .055) return act({ skill: true });
       if (d < 539 && rng() < .055 * level) return act({ [forward]: true, up: true }, .32);
       return act({ [forward]: true }, Math.min(.43, (d - 135) / kits[b.id].walk));
@@ -125,7 +133,7 @@ export class Duel {
   read(f, k) {
     const prev = f.keys, axis = direction(k), now = this.clock;
     const down = !!k.down && !k.up;
-    const command = (move, ttl = .17) => {
+    const command = (move, ttl = .215) => {
       if (f.queue.length < 3) f.queue.push({ move, until: now + ttl });
     };
     const history = f.directions;
@@ -154,21 +162,31 @@ export class Duel {
     const motion = code => pattern.endsWith(code) && now - history.at(-code.length).t < (code.length === 4 ? .78 : .43);
     let move = '';
     if (k.super && !prev.super) move = 'super';
-    else if (k.skill && !prev.skill) move = k.down || k.up ? 'rise' : axis === f.face ? 'unique' : 'fire';
+    else if (k.skill && !prev.skill) move = !grounded(f) ? 'dive' :
+      k.down || k.up ? 'rise' : axis === f.face ? 'unique' : 'fire';
     else if (k.light && !prev.light) {
       if (f.energy >= 100 && motion('2626')) move = 'super';
       else if (motion('626') || motion('24')) move = 'rise';
       else if (motion('26')) move = 'fire';
       else move = 'light';
     } else if (k.heavy && !prev.heavy) {
-      if (motion('26') && grounded(f)) move = 'unique';
+      if (launcher(f)) move = 'heavy';
+      else if (motion('26') && grounded(f)) move = 'unique';
+      else if (!down && grounded(f) && axis === f.face) move = 'spin';
       else if (!down) move = 'heavy';
     }
     if (move) {
       if (move === 'super' && f.energy < 100) this.emit('empty', f, 1, move);
       else {
-        if (move !== 'light') f.queue = f.queue.filter(item => item.move === 'jump');
-        command(move);
+        const finish = (move === 'heavy' || move === 'spin') && (launcher(f) ||
+          (f.move === 'light' && f.combo + f.queue.filter(q => q.move === 'light').length >= 3));
+        if (finish) {
+          // A flurry of extra taps must not put another jab ahead of pursuit.
+          const needed = launcher(f) ? 0 : 3 - f.combo;
+          f.queue = f.queue.filter(q => q.move === 'light').slice(0,needed);
+        } else if (move !== 'light') f.queue = f.queue.filter(item => item.move === 'jump');
+        const chaining = move === 'light' && f.move === 'light' && f.queue.length;
+        command(move, finish ? .49 : chaining ? .32 : undefined);
       }
       history.length = 0;
       f.tapTime = -1;
@@ -181,22 +199,23 @@ export class Duel {
   begin(f, move) {
     const kit = kits[f.id];
     if (move === 'jump') {
-      pose(f, 'jump', .39);
+      pose(f, 'jump', .46);
       f.vy = -1000;
       f.vx = f.axis * kit.walk * 1.47;
       this.emit('jump', f, 1, move, f.x, f.y);
       return;
     }
     if (move === 'dash') {
-      pose(f, 'dash', .174);
-      f.vx = f.dashDir * kit.walk * 3.28;
+      pose(f, 'dash', .203);
+      f.vx = f.dashDir * kit.walk * .72;
       this.emit('dash', f, 1, move, f.x, f.y - 68);
       return;
     }
     const combo = move === 'light' && f.chainTime > 0 ? f.nextCombo : 1;
     const def = move === 'unique' ? signatures[f.id] : moves[move === 'light' ? ['jab','cross','finish'][combo - 1] : move];
     const air = !grounded(f);
-    pose(f, move === 'light' || move === 'heavy' ? move : 'special', def.duration * (move === 'unique' ? 1 : kit.pace));
+    pose(f, move === 'light' || move === 'heavy' ? move : 'special',
+      def.duration * (move === 'unique' || move === 'chase' ? 1 : kit.pace));
     f.move = move;
     f.combo = combo;
     f.strike = def;
@@ -207,10 +226,15 @@ export class Duel {
     if (move === 'super') {
       f.energy = this.practice ? 100 : 0;
       f.invulnerable = f.duration * .44;
-      this.freeze = Math.max(this.freeze, .115);
+      this.freeze = Math.max(this.freeze, .05);
       this.emit('super', f, 3, move);
-    } else if (move === 'fire' || move === 'rise' || move === 'unique') {
+    } else if (f.action === 'special') {
       if (move === 'rise') f.invulnerable = .138;
+      if (move === 'dive') {
+        f.vy = Math.min(f.vy * .22, -85);
+        f.vx = f.face * 368;
+      }
+      if (move === 'chase') this.emit('jump',f,1,move,f.x,f.y);
       gain(f, 3);
       this.emit('skill', f, 2, move);
     } else {
@@ -236,16 +260,41 @@ export class Duel {
       f.vx = approach(f.vx, 0, dt * 1240);
       return;
     }
-    if (f.action === 'dash' && f.p < .56) return;
+    if (f.action === 'dash' && f.p < 1 && (f.p < .32 || !f.queue.length)) {
+      f.vx = f.dashDir * kit.walk * (.5 + 3.36 * Math.sin(f.p * Math.PI));
+      return;
+    }
     if (active(f) && f.p < 1) {
       const pending = f.queue[0]?.move;
+      if (canPursue(f,other) && ['heavy','spin'].includes(pending) && f.p >= .49) {
+        f.queue.shift();
+        this.begin(f,'chase');
+        return;
+      }
       const cancel = f.landed && (
-        (f.action === 'light' && f.p >= .45 && (f.combo < 3 || pending === 'super')) ||
-        (f.action === 'heavy' && f.p >= .54 && ['rise','fire','super','unique'].includes(pending)) ||
+        (f.action === 'light' && f.p >= .50 && (f.combo < 3 || pending === 'super')) ||
+        (f.action === 'heavy' && f.p >= .54 && ['rise','fire','super','unique','spin'].includes(pending)) ||
         (f.action === 'special' && f.p >= .58 && pending === 'super')
       );
       if (!cancel || !pending || (!floor && !['light','heavy'].includes(pending))) {
-        if (!f.wasAir && floor) {
+        if (f.move === 'chase') {
+          // Pursue along the target's arc, easing into striking distance. Keep
+          // momentum between hits and release both actors on the final slam.
+          if (f.count < 3 && other.action === 'hit') {
+            const gap = (other.x - f.x) * f.face - 111;
+            f.vx = f.face * clamp(other.vx * f.face + gap * 14, 0, 990);
+            f.vy = clamp(other.vy + (other.y - f.y - 18) * 17, -1390, 470);
+          } else {
+            f.vx = approach(f.vx, 0, 1550 * dt);
+            f.vy = approach(f.vy, 841, 2700 * dt);
+          }
+        } else if (f.move === 'spin') {
+          f.vx = f.face * (.45 + 1.39 * Math.sin(Math.PI * f.p)) * kit.walk;
+          if ((other.x-f.x)*f.face < 113) f.vx *= .14;
+        } else if (f.move === 'dive') {
+          if (f.p > .22 && !floor) f.vy = Math.min(1010, f.vy + dt * 4300);
+          if (floor) f.vx = approach(f.vx,0,dt*2540);
+        } else if (!f.wasAir && floor) {
           const advancing = f.p < f.strike.start;
           f.vx = advancing ? f.face * ({ light: 242, heavy: 193, rise: 228 }[f.move] || 0) : 0;
           if (f.move === 'unique' && f.id === 0 && Math.abs(other.x - f.x) > 108)
@@ -257,16 +306,20 @@ export class Duel {
     if (Math.abs(other.x - f.x) > 1) f.face = Math.sign(other.x - f.x);
     while (f.queue.length) {
       const cmd = f.queue[0].move;
-      if (!floor && !['light','heavy'].includes(cmd)) break;
+      if (!floor && !['light','heavy','dive'].includes(cmd)) break;
       if (cmd === 'fire' && this.shots.some(s => s.i === f.i && !s.super)) break;
       f.queue.shift();
+      if (cmd === 'dive' && floor) continue;
       if (cmd === 'super' && f.energy < 100) continue;
       this.begin(f, cmd);
       return;
     }
     if (!floor) {
       f.vx = approach(f.vx, f.axis * kit.walk * 1.47, dt * (f.axis ? 1270 : 518));
-      locomotion(f, f.vy < 0 ? 'jump' : 'fall', .4);
+      const up = f.vy < 0;
+      locomotion(f, up ? 'jump' : 'fall', .47);
+      // An aerial attack can finish at any point on the arc.
+      f.p = clamp(up ? 1 + f.vy / 1000 : f.vy / 1000, 0, 1);
     } else if (f.keys.down && f.keys.heavy) {
       if (f.action !== 'charge') this.emit('charge', f, 1, 'charge');
       locomotion(f, 'charge', .62);
@@ -279,9 +332,11 @@ export class Duel {
     } else if (f.keys.down) {
       locomotion(f, 'crouch', .76);
       f.vx = 0;
+    } else if (f.action === 'land' && f.p < 1 && !f.axis) {
+      f.vx = approach(f.vx, 0, dt * 6820);
     } else {
-      f.vx = f.axis * kit.walk * (f.axis === f.face ? 1 : .8);
-      locomotion(f, f.axis ? 'walk' : 'idle', f.axis ? .46 : 1.1);
+      f.vx = approach(f.vx, f.axis * kit.walk * (f.axis === f.face ? 1 : .8), dt * 5700);
+      locomotion(f, f.axis ? 'walk' : 'idle', f.axis ? .39 * kit.pace : 1.1);
     }
   }
 
@@ -293,6 +348,8 @@ export class Duel {
       if (f.y >= FLOOR) {
         f.y = FLOOR;
         f.vy = 0;
+        if (f.action === 'fall' || f.action === 'jump') pose(f, 'land', .10);
+        if (f.action === 'hit' && f.slam) this.emit('stomp',f,2,'slam',f.x,FLOOR);
         this.emit('land', f, 1, 'land', f.x, FLOOR);
       }
     }
@@ -314,8 +371,8 @@ export class Duel {
     const part = Math.floor(damage / total);
     const n = f.count++;
     this.shots.push({
-      id: f.id, i: f.i, x: f.x + 83 * f.face,
-      y: f.y - 103 + (n ? (n % 2 ? 18 : -22) : 0),
+      id: f.id, i: f.i, x: f.x + 103 * f.face,
+      y: f.y - (ult ? 135 : n ? 112 : 134),
       vx: f.face * speed, super: ult, r: kit.radius + (ult ? 27 : 0),
       damage: part + (n < damage % total ? 1 : 0),
       last: n === total - 1, move: f.move
@@ -341,10 +398,27 @@ export class Duel {
         this.contact(f, b, 'unique', 17, 2, 460, .35, FLOOR - 28, Math.sign(b.x - f.x));
     }
   }
+  series(f, b) {
+    const chase = f.move === 'chase';
+    const windows = chase ? [.22, .435, .705] : [.26, .645];
+    const index = f.count;
+    if (index >= windows.length || f.p < windows[index]) return;
+    const dx = (b.x - f.x) * f.face;
+    if (dx < -10 || dx > f.strike.range || Math.abs(b.y - f.y) > (chase ? 135 : 111)) {
+      if (f.p > windows[index] + .095) f.count++;
+      return;
+    }
+    const end = ++f.count === windows.length;
+    const damage = Math.round((chase ? (end ? 9 : 4) : (end ? 10 : 6)) * kits[f.id].power);
+    const y = b.y - (chase ? [118,135,97][index] : [143,124][index]);
+    this.contact(f, b, f.move, damage, end ? 2 : 1,
+      end ? (chase ? 349 : 517) : (chase ? 265 : 127), end ? .41 : .32, y, f.face);
+  }
   strike(f, b) {
     if (!active(f)) return;
     const def = f.strike;
     if (f.p < def.start) return;
+    if (f.move === 'chase' || f.move === 'spin') return this.series(f,b);
     if (f.move === 'unique') return this.signature(f, b);
     if (f.move === 'fire' || f.move === 'super') {
       this.launch(f);
@@ -355,7 +429,7 @@ export class Duel {
     if (f.landed || f.p > def.start + (rise ? .32 : .21)) return;
     const dx = (b.x - f.x) * f.face;
     if (dx < -15 || dx > def.range + (f.id === 2 ? 9 : 0)) return;
-    const y = f.y - (f.wasAir ? 62 : f.move === 'heavy' ? 145 : 120);
+    const y = f.y - (f.move === 'dive' ? 32 : f.wasAir ? 62 : f.move === 'heavy' ? 145 : 120);
     const top = b.y - (b.action === 'crouch' ? 116 : 200);
     if (y + (rise ? 50 : 22) < top || y - (rise ? 137 : 29) > b.y - 12) return;
     const impact = clamp(y, top + 9, b.y - 32);
@@ -387,7 +461,7 @@ export class Duel {
   contact(f, b, move, damage, power, push, stun, y, sign) {
     if (b.invulnerable > 0) return false;
     const x = b.x - sign * 32;
-    const melee = ['light','heavy','rise'].includes(move) || (move === 'unique' && f.id === 0);
+    const melee = ['light','heavy','rise','spin','dive','chase'].includes(move) || (move === 'unique' && f.id === 0);
     if (melee && b.id === 1 && b.move === 'unique' && b.p >= .08 && b.p <= .52) {
       b.counter = true;
       b.p = .56;
@@ -398,7 +472,7 @@ export class Duel {
       f.vx = 0;
       f.chainTime = 0;
       f.queue.length = 0;
-      this.freeze = .09;
+      this.freeze = .05;
       this.emit('guard', f, 2, 'parry', x, y);
       return true;
     }
@@ -422,10 +496,11 @@ export class Duel {
         f.vx = -sign * 257;
         f.chainTime = 0;
       }
-      this.freeze = Math.max(this.freeze, parry ? .09 : .042);
+      this.freeze = Math.max(this.freeze, parry ? .05 : .022);
       this.emit('guard', f, power, parry ? 'parry' : move, x, y);
       return true;
     }
+    if (f.move === move) f.confirmed = true;
     const chain = b.action === 'hit' && b.p < 1;
     f.hits = chain ? f.hits + 1 : 1;
     f.hitTimer = .83;
@@ -440,10 +515,17 @@ export class Duel {
     b.face = -sign;
     b.vx = sign * push;
     b.queue.length = 0;
-    if (move === 'rise') b.vy = -554;
+    b.fallFromDive = move === 'dive' && grounded(b);
+    b.slam = (move === 'chase' && f.count === 3) || (move === 'dive' && !b.fallFromDive);
+    if (b.slam && !grounded(b)) b.vy = 1030;
+    else if (move === 'chase') b.vy = f.count === 1 ? -211 : -125;
+    else if (f.move === move && launcher(f)) {
+      const clearance = Math.max(0, b.y - 332);
+      b.vy = -Math.min(move === 'rise' ? 899 : 835, Math.sqrt(2 * G * clearance));
+    }
     else if (push > 400) b.vy = -237;
     else if (!grounded(b)) b.vy = Math.min(b.vy, -92);
-    this.freeze = Math.max(this.freeze, power === 1 ? .048 : power === 3 && push < 200 ? .034 : .084);
+    this.freeze = Math.max(this.freeze, power === 1 || (power === 3 && push < 200) ? .016 : .042);
     this.emit('hit', f, power, move, x, y);
     return true;
   }

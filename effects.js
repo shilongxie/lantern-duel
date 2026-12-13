@@ -62,6 +62,51 @@ function crescent(c, x, y, r, angle, span, width, color) {
   c.fill();
 }
 
+// A single ribbon joins the leading super pulse to the palms. Shorten it as
+// the fighter recovers so it can never point back across the arena.
+function stream(c, pulses, t, caster) {
+  const s=pulses[0],tail=pulses.at(-1);
+  const sign=Math.sign(s.vx), p=styles[s.id];
+  const reach=(s.x-caster.x)*sign-125, span=(s.x-tail.x)*sign;
+  const release=caster.move==='super'&&caster.face===sign?sat((caster.p-.67)*6):1;
+  const len=max(span,min(reach,span+125+(1-release)*max(0,reach-span-125)));
+  if(len<18)return;
+  c.save();
+  c.translate(s.x-len*sign, s.y);
+  c.scale(sign,1);
+  const r=s.r*(.92+.05*sin(t*43));
+  glow(c,len*.51,0,len*.64,r*1.91,p[1],.85);
+  const start=.58-.56*release;
+  for(let j=0;j<4;j++){
+    const w=r*[1,.82,.61,.39][j];
+    c.fillStyle=p[j];
+    c.beginPath();
+    c.arc(0,0,w*start,PI/2,PI*1.5);
+    c.quadraticCurveTo(len*.53,-w*.99,len,-w);
+    c.arc(len,0,w,-PI/2,PI/2);
+    c.quadraticCurveTo(len*.53,w*.99,0,w*start);
+    c.fill();
+  }
+  glow(c,0,0,r*.98,r*.96,p[2],.8*(1-release));
+  glow(c,0,0,r*.56,r*.54,p[3],1-release);
+  for(let j=0;j<14;j++){
+    const u=(t*2.5+j*.618)%1,side=j%2?1:-1;
+    shard(c,len*u,side*r*(start+(1-start)*u+.13*sin(t*26+j)),0,min(len*.21,89),2.6,p[2+j%2]);
+  }
+  for(let j=0;j<3;j++){
+    const u=(j/3+t*2.6)%1;
+    c.save();
+    c.translate(len*u,0);
+    c.scale(.27,1);
+    crescent(c,0,0,r*(.74+u*.61),-1.45,2.9,9,p[3]);
+    c.restore();
+  }
+  glow(c,len,0,r*1.4,r*1.4,p[3],.83);
+  crescent(c,len,0,r*1.1,-1.39,2.78,6,p[2]);
+  crescent(c,len,0,r*1.17,-.91,1.82,3,p[3]);
+  c.restore();
+}
+
 function projectile(c, s, t, caster) {
   const p = styles[s.id], r = s.r, cycle = 12 * t + .018 * s.x;
   // The plume grows only as it travels clear of the caster's hands.
@@ -207,9 +252,46 @@ function signature(c, f, p) {
   }
 }
 
+function sweep(c, p, delta, turn) {
+  const u=sat((delta+.115)/.284);
+  if (u===0||u===1)return;
+  c.globalAlpha*=sin(u*PI);
+  c.translate(6,turn?-124:-112);
+  c.rotate(turn?.135:-.24);
+  c.scale(1,turn?.34:.79);
+  const a=turn?u*4.84-2.48:1.02-u*2.98, sense=turn?-1:1;
+  for(let j=0;j<3;j++){
+    const span=sense*(turn?2.85:1.8)*(1-.16*j);
+    crescent(c,0,0,159-6*j,a,span,[29,16,6][j],p[1+j]);
+  }
+  for(let j=0;j<5;j++){
+    const theta=a+sense*j*.31;
+    shard(c,172*cos(theta),172*sin(theta),theta+sense*PI/2,27-j*3,2,p[3]);
+  }
+}
+
 function trail(c, f) {
   const p = styles[f.id], phase = f.p;
   if (f.move === 'unique') return signature(c, f, p);
+  if (f.move === 'spin') {
+    const turn=phase>.46;
+    return sweep(c,p,phase-(turn?.645:.26),turn);
+  }
+  if(f.move==='chase' || f.move==='dive'){
+    if(f.move==='chase'&&phase<.56){
+      if(phase>.32)return sweep(c,p,phase-.435,true);
+      c.globalAlpha*=sin(sat((phase-.117)/.203)*PI);
+      for(let j=-2;j<=2;j++)
+        shard(c,96,-97+j*10,PI-.08,107-22*Math.abs(j),j?2:5,p[j?2:3]);
+    }else{
+      const u=sat((phase-(f.move==='chase'?.594:.245))/(f.move==='chase'?.32:.46));
+      c.globalAlpha*=sin(PI*u);
+      const a=-1.49+u*3.17;
+      for(let j=0;j<3;j++)crescent(c,4,-123,143-6*j,a,-1.52,27-10*j,p[1+j]);
+      glow(c,4+142*cos(a),-123+142*sin(a),49,51,p[2],.8);
+    }
+    return;
+  }
   if (f.action === 'special' && f.move !== 'rise') {
     const ult = f.move === 'super', a = sat(phase / .36);
     const r = (ult ? 44 : 26) * (.42 + a * .58);
@@ -274,7 +356,16 @@ function burst(c, e) {
   c.translate(e.x, e.y);
   c.scale(e.face, 1);
   c.globalAlpha *= v;
-  if (e.type === 'guard') {
+  if (e.move === 'slam') {
+    const w=34+165*sqrt(u);
+    glow(c,0,0,w,32,p[2],.9);
+    oval(c,0,0,w,w*.18,p[2],4*v);
+    oval(c,0,0,w*.76,w*.145,p[3],2*v);
+    for(let j=0;j<11;j++){
+      const a=PI+.2+j*.272;
+      shard(c,w*.52*cos(a),28*sin(a),a,58*v,5*v,p[1+j%3]);
+    }
+  } else if (e.type === 'guard') {
     glow(c, 0, 0, r * .82, r * 1.54, p[1], .86);
     c.scale(.54, 1);
     oval(c, 0, 0, r, r, p[3], 4 * v);
@@ -309,10 +400,11 @@ export class Effects {
   emit(e, duel) {
     const f = duel.fighters[e.i], type = e.type;
     const dust = type === 'dash' || type === 'land' || type === 'jump';
-    if (!dust && !['hit','guard','super','ko'].includes(type)) return;
-    const palette = type === 'guard' ? (e.move === 'parry' ? gold : defend) : styles[f.id];
+    if (!dust && !['hit','guard','super','ko'].includes(type) && e.move!=='slam') return;
+    const palette = type === 'guard' ? (e.move === 'parry' ? gold : defend) :
+      styles[e.move==='slam'?duel.fighters[1-e.i].id:f.id];
     if (!dust) this.flashes.push({
-      ...e, palette, face: f.face, age: 0, life: type === 'super' || type === 'ko' ? .37 : .21
+      ...e, palette, face: f.face, age: 0, life: type === 'super' || type === 'ko' ? .37 : e.power===1?.138:.21
     });
     const amount = dust ? 9 : 6 + e.power * 4;
     for (let j = 0; j < amount && this.sparks.length < 128; j++) {
@@ -355,6 +447,14 @@ export class Effects {
       c.translate(f.x, f.y);
       c.scale(f.face, 1);
       if (f.action === 'charge' || f.move === 'super' && f.p < .6) aura(c, f, time);
+      if(f.move==='chase' && f.p<.28){
+        const p=styles[f.id];
+        c.globalAlpha*=sin(PI*f.p/.28);
+        for(let j=0;j<9;j++){
+          const x=17*j-99;
+          shard(c,x,-70+36*cos(j*7),1.93,85+37*sin(j*9),j%3+1,p[1+j%3]);
+        }
+      }
       if (f.action === 'dash') {
         c.scale(f.dashDir * f.face, 1);
         const p = styles[f.id];
@@ -382,7 +482,16 @@ export class Effects {
       trail(c, f);
       c.restore();
     }
-    for (const s of duel.shots) projectile(c, s, time, duel.fighters[s.i]);
+    for(const s of duel.shots){
+      if(!s.super)projectile(c,s,time,duel.fighters[s.i]);
+      else {
+        const pulses=duel.shots.filter(w=>w.super&&w.i===s.i);
+        if(s!==pulses[0])continue;
+        const f=duel.fighters[s.i];
+        if((s.x-f.x)*Math.sign(s.vx)<150)projectile(c,s,time,f);
+        else stream(c,pulses,time,f);
+      }
+    }
     for (const o of this.flashes) burst(c, o);
     for (const o of this.sparks) if (!o.dust) {
       const a = o.age, v = 1 - a / o.life;

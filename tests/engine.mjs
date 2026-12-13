@@ -246,3 +246,87 @@ test('ground shock hits once and can be avoided by jumping or keeping distance',
     assert.equal(hitEvents(d).length, hits);
   }
 });
+
+test('buffered three punches and a kick launch a six-hit pursuit on either side, including the corner', () => {
+  for (const player of [0,1,2]) for (const sign of [1,-1]) {
+    for (const delay of [3,6,11,15]) for (const corner of [true,false]) {
+      const d = spar({player});
+      const [a,b] = d.fighters;
+      b.x = corner ? (sign>0 ? 1202 : 78) : 640;
+      a.x = b.x - 140*sign;
+      tick(d);
+      let maxHits=0, airborne=false;
+      for (let n=0;n<145;n++) {
+        tick(d,1,{light:n===0||n===delay||n===delay*2,heavy:n===delay*3});
+        maxHits=Math.max(maxHits,a.hits);
+        if (a.move==='chase'&&a.y<420&&b.y<440) airborne=true;
+      }
+      assert.deepEqual(hitEvents(d).map(e=>e.move), ['light','light','light','chase','chase','chase']);
+      assert.equal(maxHits,6);
+      assert.ok(airborne && a.y===530 && b.y===530);
+      assert.equal(d.events.filter(e=>e.move==='slam').length,1);
+      assert.ok(b.hp>=60 && b.hp<=75);
+    }
+  }
+});
+
+test('a rising strike can launch a pursuit only on an unguarded hit', () => {
+  for (const player of [0,1,2]) for (const result of ['hit','guard','miss']) {
+    const d=spar({player});
+    const [a,b]=d.fighters;
+    b.x=a.x+(result==='miss'?430:142);
+    if(result==='guard')d.think=()=>({right:true});
+    tick(d,1,{down:true,skill:true});
+    tick(d,11);
+    tick(d,1,{down:true,heavy:true});
+    tick(d,102);
+    assert.equal(d.events.some(e=>e.move==='chase'),result==='hit');
+    assert.equal(hitEvents(d).length,result==='hit'?4:0);
+    assert.equal(a.action,'idle');
+  }
+});
+
+test('extra punch taps during the launcher do not swallow the pursuit kick',()=>{
+  for(const gap of [4,10])for(const player of [0,1,2]){
+    const d=spar({player});
+    d.fighters[1].x=d.fighters[0].x+140;
+    for(let n=0;n<110;n++)tick(d,1,{light:n<4*gap&&n%gap===0,heavy:n===4*gap});
+    assert.deepEqual(hitEvents(d).map(e=>e.move),['light','light','light','chase','chase','chase']);
+  }
+});
+
+test('forward kick advances and strikes twice, neutral kick only once, air skill descends', () => {
+  for (const player of [0,1,2]) for (const face of [1,-1]) {
+    for(const move of ['heavy','spin','dive']){
+      const d=spar({player});
+      const [a,b]=d.fighters;
+      a.x=620;b.x=620+face*(move==='spin'?246:136);
+      tick(d);
+      if(move==='dive'){
+        tick(d,1,{up:true});
+        tick(d,17);
+        tick(d,1,{skill:true});
+      }else tick(d,1,{heavy:true,[face===1?'right':'left']:move==='spin'});
+      assert.equal(a.move,move);
+      tick(d,80);
+      assert.deepEqual(hitEvents(d).map(e=>e.move),move==='spin'?['spin','spin']:[move]);
+      if(move==='spin')assert.ok((a.x-620)*face>100);
+      assert.ok(a.action==='idle'&&a.y===530);
+    }
+  }
+});
+
+test('one tick of light hit stop accepts buffered attacks without advancing either fighter',()=>{
+  const d=spar(),[a,b]=d.fighters;
+  b.x=a.x+138;
+  tick(d,1,{light:true});
+  for(let n=0;n<15&&!d.freeze;n++)tick(d);
+  assert.ok(d.freeze>0&&d.freeze<=1/60);
+  const time=d.clock, pos=[a.x,a.p,b.x,b.p];
+  tick(d,1,{light:true});
+  assert.equal(d.clock,time);
+  assert.deepEqual([a.x,a.p,b.x,b.p],pos);
+  assert.equal(d.freeze,0);
+  tick(d,19);
+  assert.equal(hitEvents(d).length,2);
+});

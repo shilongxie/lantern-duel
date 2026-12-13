@@ -43,6 +43,15 @@ try {
   await visible('[data-key="super"]');
   await page.waitForTimeout(2000);
   assert.match(await page.locator('#p0').innerText(), /沧澜/);
+  await visible('#lesson');
+  for(const key of ['light','light','light','heavy']){
+    await tap('[data-key="'+key+'"]');
+    if(key==='light')await page.waitForTimeout(104);
+  }
+  await page.locator('#lesson').waitFor({state:'hidden',timeout:2500});
+  await page.waitForTimeout(290);
+  await capture('pursuit');
+  await page.waitForTimeout(740);
   await tap('[data-key="super"]');
   await page.waitForTimeout(500);
   check();
@@ -65,7 +74,7 @@ try {
   }, Number(start), { timeout: 12000 });
   await capture('relay');
   check();
-  console.log(BROWSER, url, '练习、超必杀、暂停返回、接力倒计时通过', start, '→', await timer.innerText());
+  console.log(BROWSER, url, '触屏三拳追击、超必杀、暂停返回、接力倒计时通过', start, '→', await timer.innerText());
 } catch (error) {
   await capture('failed').catch(() => {});
   if (errors.length) console.error(errors);

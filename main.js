@@ -1,8 +1,8 @@
-import {Duel} from './engine.js';
+import {Duel} from './engine.js?v=3.0';
 import {AudioDirector} from './sound.js';
 import {layout,Controls} from './controls.js';
-import {Painter} from './paint.js?v=2.0';
-import {prepareFighters} from './fighters.js?v=2.0';
+import {Painter} from './paint.js?v=3.0';
+import {prepareFighters} from './fighters.js?v=3.0';
 
 const $=selector=>document.querySelector(selector);
 const stage=$('#stage'), canvas=$('#world');
@@ -11,6 +11,7 @@ const heroes=[
   {name:'沧澜',style:'均衡',fire:'潮生掌',rise:'涌泉',unique:'回澜式',effect:'架招反击',super:'沧海龙吟',color:'#74e8d4'},
   {name:'惊雪',style:'刚猛',fire:'霜华印',rise:'破云',unique:'霜裂',effect:'踏地震击',super:'雪落九霄',color:'#e7bcff'}
 ];
+for(const hero of heroes)Object.assign(hero,{spin:'回风连环腿',chase:'追星落',dive:'坠云击'});
 const scenes=[['落霞渡','wharf'],['月照台','moon'],['雪梅峰','snow']];
 const position=id=>'--pos:'+id*50+'%;--tone:'+heroes[id].color;
 const audio=new AudioDirector();
@@ -146,6 +147,7 @@ function round(previous=null) {
     duel.fighters[1].alt=duel.fighters[0].id===duel.fighters[1].id;
     message('第'+('一二三四五'[count[0]+count[1]])+'战',scenes[scene][0]);audio.play('round');
   }
+  $('#lesson').hidden=!practice||sparring;
   $('#toast').classList.remove('show');
   buildBars();updateBars();
 }
@@ -212,10 +214,11 @@ function guide(){
   const moves=[
     ['移动 / 跳跃','摇杆或 W A S D'],['轻拳 / 重脚','拳 J　脚 K'],
     ['三连拳','近身连按三次拳'],['冲刺','快速连推两次方向'],
+    [h.chase,'三连拳或对空命中后按脚'],[h.spin,'→ ＋ 脚'],
+    [h.dive,'空中按技'],['技能 / 满气绝招','键盘 U / I'],
     ['防御 / 招架','按后 / 命中瞬间按后'],['蓄气','按住 ↓ 和脚'],
     [h.fire,'↓ → 拳　或　技'],[h.rise,'↓ ← 拳　或　↓ 技'],
-    [h.unique,'↓ → 脚　或　→ 技'],['独门技效果',h.effect],
-    [h.super,'↓ → ↓ → 拳　或　绝'],['技能 / 满气绝招','键盘 U / I']
+    [h.unique+' · '+h.effect,'↓ → 脚 / → 技'],[h.super,'↓ → ↓ → 拳　或　绝']
   ];
   modal('guide',h.name+' · 出招表',
     '<div class="moves">'+moves.map(([k,v])=>'<div><b>'+k+'</b><span>'+v+'</span></div>').join('')+'</div>'+
@@ -277,6 +280,7 @@ function simulate(dt){
   for(const e of duel.events.splice(0)){
     if(e.type==='empty'){notify('气力不足，按住 ↓ 和脚蓄气');continue;}
     painter.emit(e,duel,heroes);
+    if(practice&&e.i===0&&e.move==='chase'&&e.type==='skill')$('#lesson').hidden=true;
     audio.play(e.type==='stomp'?'land':e.type,e.power,(e.x-640)/950);
   }
   topCombo=Math.max(topCombo,duel.fighters[0].hits);
@@ -298,10 +302,10 @@ function render(now){
   if(!popup){
     if(duel){
       debt+=delta;
-      while(debt>=1/60&&!popup){debt-=1/60;simulate(1/60);}
+      while(debt>=1/60&&!popup){debt-=1/60;painter.capture(duel);simulate(1/60);}
       updateBars();
     }
-    painter.draw(delta,view.span,duel,scene);
+    painter.draw(delta,view.span,duel,scene,debt*60);
   }
   requestAnimationFrame(render);
 }

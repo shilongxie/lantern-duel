@@ -8,9 +8,9 @@
 <title>灯影决 · 三人接力格斗</title>
 <meta name="description" content="落霞渡，月照台，雪梅峰。绯翎、沧澜、惊雪三人接力出战，键盘或触屏都能玩。">
 <link rel="icon" href="assets/seal.svg">
-<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/brush.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/brush.woff2?v=3.0">
 <link rel="preload" as="image" href="assets/heroes.webp">
-<link rel="stylesheet" href="game.css?v=2.1">
+<link rel="stylesheet" href="game.css?v=3.0">
 </head>
 <body>
 <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -52,6 +52,7 @@
   </div>
   <button id="pauseBtn" class="round" aria-label="暂停"><svg><use href="#pause"/></svg></button>
   <button id="reset" class="quiet" hidden>重置</button>
+  <div id="lesson" hidden><b>追星落</b>　拳 → 拳 → 拳 → 脚</div>
  </div>
  <nav id="tools">
   <button id="manual" class="quiet"><svg><use href="#book"/></svg>出招表</button>
@@ -68,7 +69,7 @@
  <div id="toast" role="status"></div>
  <div id="boot">灯影决<div></div></div>
 </main>
-<script type="module" src="main.js?v=2.0"></script>
+<script type="module" src="main.js?v=3.0"></script>
 <noscript>请在浏览器中启用 JavaScript。</noscript>
 </body>
 </html>
