@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#130f12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>灯影决 · 三人接力格斗</title>
+<meta name="description" content="落霞渡，月照台，雪梅峰。绯翎、沧澜、惊雪三人接力出战，键盘或触屏都能玩。">
+<link rel="icon" href="assets/seal.svg">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/brush.woff2">
+<link rel="preload" as="image" href="assets/heroes.webp">
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="book" viewBox="0 0 24 24"><path d="M5 4h13c2 0 3 1 3 3v1h-4M17 19V6q0-2 2-2M5 4a2 2 0 0 0-2 2v11m0 0h11v1a2.5 2.5 0 0 0 5 0V8M3 17v1q0 3 3 3h10M7 9h6M7 13h4"/></symbol>
+ <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+ <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 10l5 5M16 15l5-5"/></symbol>
+ <symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+ <symbol id="small" viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></symbol>
+ <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M13 5l7 7-7 7"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+ <symbol id="back" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M3 12h17"/></symbol>
+</svg>
+<main id="stage" aria-label="灯影决" class="menu">
+ <div id="backdrop"></div>
+ <canvas id="world" width="1280" height="720" aria-label="演武场"></canvas>
+ <section id="lobby">
+  <h1><i></i><span>灯影决</span><em>武林</em><i></i></h1>
+  <div class="heroes" id="cards"></div>
+  <div id="orderTip"><i></i><span id="tip">点选侠客调整出战顺序</span><i></i></div>
+  <div class="actions"><button class="btn" id="train">练习场</button><button class="btn red" id="play">三人接力<svg><use href="#arrow"/></svg></button></div>
+ </section>
+ <div id="arena" hidden>
+  <div id="bars">
+   <div class="team" id="p0"></div>
+   <div class="team" id="p1"></div>
+   <div id="timer"><b>60</b><span></span></div>
+  </div>
+  <div id="message"></div>
+  <div id="hints"><span><kbd>W A S D</kbd> 移动 / 跳跃</span><span><kbd>J</kbd> 拳</span><span><kbd>K</kbd> 脚</span><span><kbd>U</kbd> 技</span><span><kbd>I</kbd> 绝</span><span><kbd>Esc</kbd> 暂停</span></div>
+  <div id="controls">
+   <div id="stick" aria-label="八方向摇杆"><div class="rim"><i></i><i></i><i></i><i></i><b></b></div></div>
+   <div id="pad">
+    <button data-key="light" aria-label="轻拳">拳</button>
+    <button data-key="heavy" aria-label="重脚">脚</button>
+    <button data-key="skill" aria-label="技能">技</button>
+    <button data-key="super" aria-label="超必杀">绝</button>
+   </div>
+  </div>
+  <button id="pauseBtn" class="round" aria-label="暂停"><svg><use href="#pause"/></svg></button>
+  <button id="reset" class="quiet" hidden>重置</button>
+ </div>
+ <nav id="tools">
+  <button id="manual" class="quiet"><svg><use href="#book"/></svg>出招表</button>
+  <button id="audio" class="round" aria-label="关闭声音"><svg><use href="#sound"/></svg></button>
+  <button id="expand" class="round" aria-label="全屏"><svg><use href="#full"/></svg></button>
+ </nav>
+ <div id="veil" hidden>
+  <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="heading">
+   <h2 id="heading"></h2>
+   <div id="paper"></div>
+   <div class="actions" id="options"></div>
+  </div>
+ </div>
+ <div id="toast" role="status"></div>
+ <div id="boot">灯影决<div></div></div>
+</main>
+<script type="module" src="main.js"></script>
+<noscript>请在浏览器中启用 JavaScript。</noscript>
+</body>
+</html>

@@ -1,0 +1,248 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Duel } from '../engine.js';
+
+function tick(d, frames = 1, keys = {}) {
+  for (let i = 0; i < frames; i++) d.step(1 / 60, keys);
+}
+function spar(opts = {}) {
+  const d = new Duel(opts);
+  d.think = () => ({});
+  return d;
+}
+const hitEvents = d => d.events.filter(e => e.type === 'hit');
+
+test('a press attacks once, rapid taps buffer a three-punch chain for every style', () => {
+  for (const player of [0, 1, 2]) {
+    const d = spar({ player });
+    const [a, b] = d.fighters;
+    b.x = a.x + 145;
+    for (let i = 0; i < 3; i++) {
+      tick(d, 1, { light: true });
+      tick(d, 10);
+    }
+    assert.equal(hitEvents(d).length, 3);
+    assert.equal(a.combo, 3);
+    assert.equal(a.hits, 3);
+    assert.ok(b.hp < 84 && b.hp > 70);
+    tick(d, 72);
+    assert.equal(a.hits, 0);
+    b.x = a.x + 140;
+    tick(d, 64, { light: true });
+    assert.equal(hitEvents(d).length, 4);
+  }
+});
+
+test('inputs are facing-relative, allow diagonal rolls and expire when entered slowly', () => {
+  const moves = [
+    ['26', 'fire'], ['24', 'rise'], ['626', 'rise'], ['2626', 'super']
+  ];
+  for (const face of [1, -1]) {
+    for (const [sequence, expected] of moves) {
+      const d = spar({ energy: 100 });
+      if (face < 0) d.fighters[0].x = 1130;
+      tick(d);
+      const forward = face === 1 ? 'right' : 'left';
+      const back = face === 1 ? 'left' : 'right';
+      for (const n of sequence) {
+        const key = n === '2' ? 'down' : n === '6' ? forward : back;
+        tick(d, 3, { [key]: true });
+      }
+      tick(d, 1, { light: true });
+      assert.equal(d.fighters[0].move, expected, sequence);
+    }
+  }
+  const d = spar();
+  tick(d, 2, { down: true });
+  tick(d, 2, { down: true, right: true });
+  tick(d, 1, { right: true, light: true });
+  assert.equal(d.fighters[0].move, 'fire');
+  tick(d, 65);
+  tick(d, 2, { down: true });
+  tick(d, 28);
+  tick(d, 1, { right: true, light: true });
+  assert.equal(d.fighters[0].move, 'light');
+});
+
+test('ground, aerial, directional and movement actions resolve and return to idle', () => {
+  for (const k of [{up:true,skill:true}, {down:true,skill:true}]) {
+    const d = spar();
+    const [a, b] = d.fighters;
+    b.x = a.x + 120;
+    tick(d, 1, k);
+    assert.equal(a.move, 'rise');
+    tick(d, 25);
+    assert.equal(b.action, 'hit');
+    assert.ok(a.y < 530 && b.y < 530);
+    tick(d, 70);
+    assert.equal(a.y, 530);
+  }
+  const d = spar();
+  const [a] = d.fighters;
+  tick(d, 2, {right:true});
+  tick(d, 2);
+  tick(d, 1, {right:true});
+  assert.equal(a.action, 'dash');
+  tick(d, 15);
+  tick(d, 9, {up:true,right:true});
+  assert.ok(a.y < 530 && a.x > 556);
+  tick(d, 1, { heavy:true });
+  assert.equal(a.action, 'heavy');
+  tick(d, 52);
+  assert.equal(a.y, 530);
+  assert.equal(a.action, 'idle');
+});
+
+test('projectiles differ by style and cancel each other on collision', () => {
+  for (const player of [0, 1, 2]) {
+    const d = spar({player});
+    tick(d, 1, {skill:true});
+    tick(d, 19);
+    assert.ok(d.shots.length > 0);
+    assert.equal(d.shots[0].id, player);
+    assert.equal(d.shots[0].i, 0);
+    tick(d, 75);
+    assert.equal(hitEvents(d).length, player === 0 ? 2 : 1);
+    assert.equal(d.shots.length, 0);
+  }
+  const d = spar({ player: 1, cpu: 1 });
+  d.think = () => ({ skill:true });
+  tick(d, 75, {skill:true});
+  assert.ok(d.events.some(e => e.move === 'clash'));
+  assert.equal(hitEvents(d).length, 0);
+});
+
+test('charging fills the gauge and the burst spends it once for multiple hits', () => {
+  for (const player of [0,1,2]) {
+    const d = spar({player});
+    const [a, b] = d.fighters;
+    tick(d, 1, { super:true });
+    assert.equal(d.events.at(-1).type, 'empty');
+    tick(d, 181, {heavy:true,down:true});
+    assert.equal(a.action, 'charge');
+    assert.equal(a.energy, 100);
+    tick(d, 1, {super:true});
+    assert.equal(a.energy, 0);
+    tick(d, 110);
+    assert.equal(b.hp, 66);
+    assert.equal(hitEvents(d).length, [5,3,2][player]);
+    assert.equal(d.events.filter(e => e.type === 'super').length, 1);
+  }
+});
+
+test('walking back blocks, a last-moment block parries and a jump clears a low wave', () => {
+  for (const parry of [false, true]) {
+    const d = spar();
+    d.fighters[1].x = 535;
+    d.think = () => ({heavy:true});
+    if (parry) tick(d, 10);
+    tick(d, 17, {left:true});
+    assert.equal(d.fighters[0].hp, 100);
+    const e = d.events.find(e => e.type === 'guard');
+    assert.equal(e.move, parry ? 'parry' : 'heavy');
+    if (parry) assert.equal(d.fighters[1].action, 'hit');
+  }
+  const d = spar();
+  d.think = () => ({skill:true});
+  tick(d, 20);
+  tick(d, 60, {up:true});
+  assert.equal(hitEvents(d).length, 0);
+});
+
+test('practice keeps meter full, heals the dummy, never ends and does not tick the clock', () => {
+  const d = new Duel({ practice:true });
+  for (let i = 0; i < 1010; i++) tick(d, 1, {super:i%18 === 0});
+  assert.ok(hitEvents(d).length > 18);
+  assert.equal(d.winner, -1);
+  assert.equal(d.time, 60);
+  assert.ok(d.fighters.every(f => f.energy === 100 && f.hp > 0));
+  tick(d, 225);
+  assert.equal(d.fighters[1].hp, 100);
+});
+
+test('time and knockout resolve once, then poses settle without further damage', () => {
+  for (const hp of [50,100]) {
+    const d = spar({hp});
+    tick(d, 3600);
+    assert.equal(d.time, 0);
+    assert.equal(d.winner, hp === 100 ? 0 : 1);
+  }
+  const d = spar();
+  d.fighters[1].hp = 1;
+  tick(d, 145, { skill:true });
+  assert.equal(d.winner, 0);
+  assert.equal(d.events.filter(e => e.type === 'ko').length, 1);
+  assert.deepEqual(d.fighters.map(f => [f.action,f.p]), [['win',1],['ko',1]]);
+});
+
+test('seeded arcade matches finish, keep legal positions and leave no shots', () => {
+  for (let seed = 1; seed <= 27; seed++) {
+    let state = seed * 9932;
+    const random = () => ((state = state * 16807 % 2147483647) / 2147483647);
+    const d = new Duel({player:seed%3,cpu:Math.floor(seed/3)%3,level:Math.ceil(seed/9),random});
+    let k = {};
+    for (let i = 0; i < 6000 && d.winner < 0; i++) {
+      if (i % 11 === 0) k = { light:random()<.3, heavy:random()<.24, up:random()<.1,
+        left:random()<.22, right:random()<.43, skill:random()<.23, super:random()<.1 };
+      tick(d, 1, k);
+      for (const f of d.fighters) {
+        assert.ok(f.y <= 530 && f.y > 0 && f.x >= 78 && f.x <= 1202);
+        assert.ok(f.hp >= 0 && f.hp <= 100 && f.energy >= 0 && f.energy <= 100);
+      }
+    }
+    assert.ok(d.winner === 0 || d.winner === 1);
+    assert.equal(d.shots.length, 0);
+  }
+});
+
+test('forward skill and quarter-circle kick both trigger a facing-relative rush with three impacts', () => {
+  for (const mirrored of [true, false]) {
+    for (const shortcut of [true, false]) {
+      const d = spar({ player:0 });
+      const [a,b] = d.fighters;
+      a.x = mirrored ? 800 : 450;
+      b.x = a.x + (mirrored ? -295 : 295);
+      const start = a.x;
+      const forward = mirrored ? 'left' : 'right';
+      tick(d, 2);
+      if (!shortcut) tick(d, 3, {down:true});
+      tick(d, 1, { [forward]:true, [shortcut ? 'skill' : 'heavy']:true });
+      assert.equal(a.move, 'unique');
+      assert.equal(a.action, 'special');
+      tick(d, 58);
+      assert.ok(Math.abs(a.x - start) > 135);
+      assert.equal(hitEvents(d).length, 3);
+      assert.ok(d.events.some(e => e.type === 'skill' && e.move === 'unique'));
+    }
+  }
+});
+
+test('counter catches a timed kick, recovers on a miss, and cannot catch projectiles', () => {
+  for (const challenge of ['heavy','idle','skill']) {
+    const d = spar({player:1,cpu:2});
+    const [a,b] = d.fighters;
+    b.x = a.x + 152;
+    d.think = () => ({ [challenge]:true });
+    tick(d, 1, {right:true,skill:true});
+    tick(d, 24);
+    assert.equal(a.counter, challenge === 'heavy');
+    tick(d, 60);
+    assert.equal(a.action, 'idle');
+    assert.equal(a.hp < 100, challenge === 'skill');
+    assert.equal(b.hp < 100, challenge === 'heavy');
+    if (challenge === 'heavy') assert.equal(hitEvents(d).length, 1);
+  }
+});
+
+test('ground shock hits once and can be avoided by jumping or keeping distance', () => {
+  for (const [distance, jump, hits] of [[294,false,1],[294,true,0],[310,false,0]]) {
+    const d = spar({player:2});
+    const [a,b] = d.fighters;
+    b.x = a.x + distance;
+    d.think = () => ({up:jump});
+    tick(d, 1, {right:true,skill:true});
+    tick(d, 65);
+    assert.equal(d.events.filter(e => e.type === 'stomp').length, 1);
+    assert.equal(hitEvents(d).length, hits);
+  }
+});
